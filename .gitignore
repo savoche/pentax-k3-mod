@@ -1,0 +1,12 @@
+# Never commit Ricoh firmware, decrypted images or built update files.
+*.bin
+*.zip
+build/
+# Test photos
+*.dng
+*.DNG
+*.PEF
+__pycache__/
+*.pyc
+.venv/
+addr_map.json

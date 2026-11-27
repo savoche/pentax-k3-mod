@@ -1,0 +1,83 @@
+# pentax-k3-mod
+
+Firmware modifications for the original **Pentax K-3** (not the K-3 II / K-3 III), firmware **1.43**.
+A port of selected features from evilpunisher78's
+[K-3 II mod](https://github.com/evilpunisher78/pentax-k3ii-mod).
+
+> **Use at your own risk.** Flashing modified firmware can brick the camera. Every feature below has
+> been tested on one K-3 body, nothing more. This repository contains no Ricoh firmware: you build
+> the image yourself from Ricoh's official update file.
+
+## Features
+
+| Feature | What it does | Status |
+|---|---|---|
+| `iso50` | ISO 50, 64 and 80 below ISO 100 (shown as 50/70 with 1/2-EV steps). Viewfinder shows "80" for all of them. | works |
+| `shotcount` | MENU › Firmware Info shows the shutter count: `Ver:1.43 12345`. Read-only. | works |
+| `loupe` | MF magnifier opens at the AF point (or face) and can be moved; in MF a half-press opens the magnifier, release closes it. AF frame and AF area selection also usable in MF. | works |
+| `lvfocal` | Live View shows the focal length: the SR "Input Focal Length" for manual lenses, the lens's own value for lenses with contacts (updates while zooming). `--no-zoom` for manual lenses only. | works |
+| `facesel` | Face Detection mode (also in MF): each press of the AF-frame toggle button picks the next face to the right, wrapping around. The choice survives short detector dropouts (~1 s). | works |
+
+Details and addresses: [docs/features.md](docs/features.md). How the port was done:
+[docs/porting.md](docs/porting.md). Face selection design: [docs/face-selection.md](docs/face-selection.md).
+
+The camera keeps reporting version 1.43. The updater screen shows `1.43Mod -> 1.43` when you flash
+a modded image, and Ricoh's official 1.43 can be flashed back at any time (the same version is
+accepted).
+
+## Build
+
+Needs Python 3.9+.
+
+```sh
+pip install -r requirements.txt
+# download k3_v143.zip from Ricoh Imaging's K-3 firmware page, then:
+python build.py --fw k3_v143.zip                      # all features -> build/fwdc220b.bin
+python build.py --list                                # feature names
+python build.py --fw k3_v143.zip --only iso50,shotcount
+python build.py --fw k3_v143.zip --skip facesel --no-zoom
+```
+
+The builder checks the sha256 of the official file, refuses to patch any byte that isn't exactly
+what it expects, writes the new code only into unused (0xFF) areas, fixes the firmware checksum and
+round-trips the result. An all-features build of the official 1.43 gives:
+
+```
+sha256 93e157e4b6ae492ec7d32274f8a5aea028d28dd1b59615a09b1f8fe2c14bf9b7
+```
+
+## Flash
+
+Same as an official update: copy `build/fwdc220b.bin` to the root of a freshly formatted SD card,
+fully charged battery, hold MENU while switching on, follow the prompts. To go back, flash Ricoh's
+original `fwdc220b.bin` the same way.
+
+## Tests
+
+The new ARM code is tested in the [unicorn](https://www.unicorn-engine.org/) emulator against Python
+reference models, using the real firmware image for everything around it:
+
+```sh
+export K3_FW=path/to/k3_v143.zip
+python tests/test_shotcount.py
+python tests/test_lvfocal.py
+python tests/test_lvfocal_zoom.py
+python tests/test_facesel.py
+```
+
+## Repository layout
+
+```
+build.py        command-line builder
+k3mod/          firmware handling and one module per feature (ARM assembly + hook addresses)
+tests/          emulator tests
+research/       porting tools: K-3 II -> K-3 address matching, side-by-side disassembly
+docs/           feature details, porting notes
+```
+
+## License
+
+PolyForm Noncommercial 1.0.0 (see [LICENSE](LICENSE)), like the K-3 II mod this is based on.
+`k3mod/fwcrypt.py` is GPL-2.0 (derived from pfwtool). See [NOTICE.md](NOTICE.md).
+
+Ricoh, Pentax and K-3 are trademarks of Ricoh Imaging Company, Ltd. Not affiliated with Ricoh.

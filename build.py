@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Build a modified Pentax K-3 (original, not K-3 II) firmware 1.43 from the official update file.
+
+    python build.py --fw k3_v143.zip                 # all features -> build/fwdc220b.bin
+    python build.py --fw fwdc220b.bin --only iso50,shotcount
+    python build.py --fw k3_v143.zip --skip facesel --no-zoom
+
+The output must not be redistributed: it contains Ricoh's firmware.
+"""
+import argparse
+import os
+
+import capstone
+
+from k3mod import facesel, loupe, lvfocal, shotcount
+from k3mod.firmware import FW_NAME, Image, decrypt, read_official, sha256
+
+FEATURES = {
+    'iso50':     'ISO 50/64/80 (extends the ISO range below 100)',
+    'shotcount': 'shutter count after the version in MENU > Firmware Info',
+    'loupe':     'MF magnifier at the AF point, movable; half-press opens it in MF',
+    'lvfocal':   'focal length in Live View (SR setting for manual lenses, lens value for lenses with contacts)',
+    'facesel':   'pick the face with the AF-frame toggle button (Face Detection, also in MF)',
+}
+
+
+def p_marker(img):
+    # Header text "Version 1.43" -> "Version 1.43 Mod" (both header copies). Shown by the
+    # updater as "1.43Mod -> 1.43"; the camera itself keeps reporting 1.43.
+    for o in (0x159, 0x20059):
+        img.put(o + 12, b'      ', b' Mod  ')
+
+
+def p_iso50(img):
+    # ISO floor getter "mov r0,#5; bx lr" (index 5 = ISO 100) -> index 1 (ISO 50).
+    img.put(0x026E15C8, bytes.fromhex('1eff2fe1'), bytes.fromhex('1eff2fe1'))
+    img.put(0x026E15C4, bytes.fromhex('0500a0e3'), bytes.fromhex('0100a0e3'))
+
+
+def p_shotcount(img):
+    img.assert_free(shotcount.CAVE, 0x200)
+    code, hook = shotcount.build()
+    img.put_free(shotcount.CAVE, code)
+    orig = (0xEB000000 | (((shotcount.SET_TEXT - (shotcount.HOOK + 8)) >> 2) & 0xFFFFFF)).to_bytes(4, 'little')
+    img.put(shotcount.HOOK, orig, hook)
+
+
+def p_loupe(img):
+    md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_ARM)
+    for n, (a, old, new, _desc) in loupe.patches().items():
+        if old is None:                 # sites whose original is checked by shape, not by fixed bytes
+            cur = img.orig(a, len(new))
+            ins = list(md.disasm(cur, a))
+            if n == 'HS3C':
+                assert ins[0].mnemonic == 'ldrb' and ins[0].op_str == 'r0, [r4, #0xf0]' and len(ins) == 23, n
+            else:
+                assert ins[0].mnemonic == 'beq', (n, ins[0].mnemonic)
+            old = cur
+        img.put(a, old, new)
+
+
+def p_lvfocal(img, zoom=True):
+    img.assert_free(lvfocal.STUB, 0xe00)
+    code, hook, orig = lvfocal.build(zoom)
+    img.put_free(lvfocal.STUB, code)
+    img.put(lvfocal.HOOK, orig, hook)
+
+
+def p_facesel(img):
+    img.assert_free(facesel.CAVE, 0x1000)
+    b = facesel.build()
+    img.put_free(facesel.KEYCAVE, b['key'])
+    img.put_free(facesel.SEL, b['sel'])
+    for a, old, new in b['hooks']:
+        img.put(a, old, new)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--fw', help='official k3_v143.zip or the fwdc220b.bin inside it')
+    ap.add_argument('--out', default=os.path.join('build', FW_NAME), help='output file (default build/fwdc220b.bin)')
+    ap.add_argument('--only', help='comma-separated feature list (default: all)')
+    ap.add_argument('--skip', help='comma-separated features to leave out')
+    ap.add_argument('--no-zoom', action='store_true', help='lvfocal: manual lenses only, no zoom-lens display')
+    ap.add_argument('--list', action='store_true', help='list features and exit')
+    a = ap.parse_args()
+    if a.list:
+        for k, v in FEATURES.items():
+            print(f'{k:10} {v}')
+        return
+    if not a.fw:
+        ap.error('--fw is required (official k3_v143.zip or fwdc220b.bin)')
+    feats = list(FEATURES) if not a.only else [f.strip() for f in a.only.split(',') if f.strip()]
+    if a.skip:
+        feats = [f for f in feats if f not in {s.strip() for s in a.skip.split(',')}]
+    bad = [f for f in feats if f not in FEATURES]
+    if bad:
+        ap.error(f'unknown feature(s): {", ".join(bad)} (see --list)')
+
+    img = Image(decrypt(read_official(a.fw)))
+    p_marker(img)
+    for f in FEATURES:                  # fixed order, independent of the command line
+        if f not in feats:
+            continue
+        if f == 'lvfocal':
+            p_lvfocal(img, zoom=not a.no_zoom)
+        else:
+            globals()['p_' + f](img)
+        print('  +', f)
+    out = img.finish()
+    n, regions = img.changed_regions()
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    open(a.out, 'wb').write(out)
+    print(f'{a.out}: {len(out):#x} bytes, {n} bytes changed in {len(regions)} regions')
+    print('sha256', sha256(out))
+    print('Do not share this file: it contains Ricoh firmware.')
+
+
+if __name__ == '__main__':
+    main()
