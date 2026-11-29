@@ -70,14 +70,22 @@ python tests/test_facesel.py
 ```
 build.py        command-line builder
 k3mod/          firmware handling and one module per feature (ARM assembly + hook addresses)
+pfwcrypt/       firmware (de)obfuscation, separate GPL-2.0 tool
 tests/          emulator tests
 research/       porting tools: K-3 II -> K-3 address matching, side-by-side disassembly
 docs/           feature details, porting notes
 ```
 
+## Problems and questions
+
+Please open an issue using the template and include your camera body, the firmware version shown in
+MENU › Firmware Info, the exact build command and the sha256 the builder printed. The builder only accepts the
+official K-3 1.43 file, so "it won't build" is almost always a different firmware file.
+
 ## License
 
 PolyForm Noncommercial 1.0.0 (see [LICENSE](LICENSE)), like the K-3 II mod this is based on.
-`k3mod/fwcrypt.py` is GPL-2.0 (derived from pfwtool). See [NOTICE.md](NOTICE.md).
+The firmware decryptor in [`pfwcrypt/`](pfwcrypt/) is a separate GPL-2.0 program (derived from pfwtool) that the
+builder only runs as a subprocess. See [NOTICE.md](NOTICE.md).
 
 Ricoh, Pentax and K-3 are trademarks of Ricoh Imaging Company, Ltd. Not affiliated with Ricoh.

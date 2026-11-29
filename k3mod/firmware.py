@@ -4,13 +4,31 @@ Nothing from the Ricoh firmware is stored in this repository: every patch is app
 user's own copy and checked byte for byte against what the original is expected to contain.
 """
 import hashlib
-import io
+import os
 import struct
+import subprocess
+import sys
+import tempfile
 import zipfile
 
 import numpy as np
 
-from . import fwcrypt
+# The (de)obfuscation is done by the separate GPL-2.0 program pfwcrypt/pfwcrypt.py, run as a subprocess on files.
+# It is deliberately not imported, so the two remain separate programs (see NOTICE.md).
+PFWCRYPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'pfwcrypt', 'pfwcrypt.py')
+
+
+def transform(data):
+    """Run pfwcrypt on a byte string and return the result (the transform is its own inverse)."""
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, 'in.bin'), os.path.join(d, 'out.bin')
+        with open(src, 'wb') as f:
+            f.write(bytes(data))
+        r = subprocess.run([sys.executable, '-I', PFWCRYPT, src, dst], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise SystemExit('pfwcrypt failed: ' + (r.stderr.strip() or r.stdout.strip()))
+        with open(dst, 'rb') as f:
+            return bytearray(f.read())
 
 BASE = 0x02000000
 FW_NAME = 'fwdc220b.bin'
@@ -45,7 +63,7 @@ def wsum(img):
 
 
 def decrypt(enc):
-    img = fwcrypt.transform(enc)
+    img = transform(enc)
     assert wsum(img) == 0, 'decrypted image fails its checksum'
     return img
 
@@ -85,9 +103,9 @@ class Image:
         old = struct.unpack_from('<I', self.m, CKSUM_WORD)[0]
         struct.pack_into('<I', self.m, CKSUM_WORD, (old - wsum(self.m)) & 0xffffffff)
         assert wsum(self.m) == 0
-        enc = fwcrypt.transform(self.m)
+        enc = transform(self.m)
         assert len(enc) == FW_SIZE
-        assert fwcrypt.transform(enc) == self.m, 'round trip failed'
+        assert transform(enc) == self.m, 'round trip failed'
         return bytes(enc)
 
     def changed_regions(self):

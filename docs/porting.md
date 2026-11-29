@@ -3,12 +3,12 @@
 ## Firmware file
 
 - `fwdc220b.bin` (K-3 1.43, 0x100f000 bytes) uses the same XOR obfuscation as the K-3 II
-  (pfwtool algorithm, `k3mod/fwcrypt.py`). Decrypted image base 0x02000000; the code runs in place
+  (pfwtool algorithm, `pfwcrypt/pfwcrypt.py`). Decrypted image base 0x02000000; the code runs in place
   from flash.
 - Integrity: the sum of little-endian 32-bit words over [0, 0x1000000) must be 0. The correction
   word sits at 0x1f0. That is the only check found; the updater also accepts the same version again.
 - Header: binary version at 0x11c / 0x2001c, text `Version 1.43` at 0x159 / 0x20059.
-- `fwcrypt.py` reproduces Ricoh's official files byte for byte when re-encrypting an unmodified image.
+- `pfwcrypt.py` reproduces Ricoh's official files byte for byte when re-encrypting an unmodified image.
 
 ## Finding addresses
 
@@ -32,8 +32,8 @@ shift varies by region (about −0x8a64 typical, −0x634 in the LV key handler,
 The tools read decrypted images from environment variables:
 
 ```sh
-python -m k3mod.fwcrypt fwdc220b.bin k3_dec.bin          # K-3 1.43
-python -m k3mod.fwcrypt fwdc230b.bin k32_dec.bin         # K-3 II 1.12
+python pfwcrypt/pfwcrypt.py fwdc220b.bin k3_dec.bin      # K-3 1.43
+python pfwcrypt/pfwcrypt.py fwdc230b.bin k32_dec.bin     # K-3 II 1.12
 export K3_DEC=k3_dec.bin K32_DEC=k32_dec.bin
 python research/side.py ISO:0x026F3128:0x026E15C4
 python research/loosefind.py 0x026F3128

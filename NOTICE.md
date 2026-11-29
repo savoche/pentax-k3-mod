@@ -20,11 +20,14 @@ is distributed under the same PolyForm Noncommercial license, keeping the upstre
 
 ## GPL-2.0 component
 
-`k3mod/fwcrypt.py` (firmware obfuscation/deobfuscation) reimplements the algorithm of
+`pfwcrypt/` (firmware obfuscation/deobfuscation) reimplements the algorithm of
 [pfwtool](https://github.com/twang2218/pentax-firmware-tool) by Tao Wang, which builds on work by
-MooseV2, svenpeter42 and bootcoder. That file is licensed under the GNU General Public License
-version 2 (<https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>), not under the license of this
-repository.
+MooseV2, svenpeter42 and bootcoder. It is licensed under the GNU General Public License version 2
+(full text in `pfwcrypt/COPYING`), not under the license of this repository.
+
+It is kept as a separate, stand-alone program: no other code in this repository imports or links it.
+The builder (`k3mod/firmware.py`) only runs `pfwcrypt/pfwcrypt.py` as a subprocess on files, the same way
+it would run any other external tool.
 
 ## Disclaimer
 

@@ -4,9 +4,12 @@
 # Python reimplementation of the algorithm in pfwtool (https://github.com/twang2218/pentax-firmware-tool,
 # Tao Wang, building on work by MooseV2, svenpeter42 and bootcoder). Because it follows pfwtool's
 # algorithm, this file is licensed under the GNU General Public License version 2, not under the
-# license of the rest of this repository. See NOTICE.md.
+# license of the rest of this repository. See NOTICE.md and COPYING in this folder.
 #
-# Usage as a program:  python -m k3mod.fwcrypt <in.bin> <out.bin>
+# This is a separate, stand-alone program. The rest of the repository does not import it; the builder only runs
+# it as a subprocess on files.
+#
+# Usage:  python pfwcrypt.py <in.bin> <out.bin>      (the transform is its own inverse)
 import struct
 import sys
 
@@ -52,7 +55,7 @@ def transform(data):
 
 if __name__ == '__main__':
     if len(sys.argv) != 3:
-        sys.exit('usage: python -m k3mod.fwcrypt <in.bin> <out.bin>')
+        sys.exit('usage: python pfwcrypt.py <in.bin> <out.bin>')
     out = transform(open(sys.argv[1], 'rb').read())
     open(sys.argv[2], 'wb').write(out)
     print('ok', hex(len(out)))

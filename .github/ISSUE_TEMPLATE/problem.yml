@@ -1,0 +1,49 @@
+name: Problem with a build or on the camera
+description: Something doesn't build, or a feature doesn't behave as described.
+labels: [problem]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please don't attach firmware files (official or built) - they contain Ricoh's firmware.
+        If the camera won't start: remove the battery for a minute, then try flashing Ricoh's official 1.43.
+  - type: input
+    id: body
+    attributes:
+      label: Camera body
+      description: This project is for the original K-3 only (not K-3 II / K-3 III).
+      placeholder: K-3
+    validations:
+      required: true
+  - type: input
+    id: fwinfo
+    attributes:
+      label: Firmware version shown in MENU > Firmware Info
+      placeholder: "Ver:1.43 12345"
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Exact build command
+      placeholder: python build.py --fw k3_v143.zip --skip facesel
+    validations:
+      required: true
+  - type: input
+    id: sha
+    attributes:
+      label: sha256 printed by the builder
+    validations:
+      required: true
+  - type: input
+    id: lens
+    attributes:
+      label: Lens(es) and relevant settings
+      placeholder: "FA 43 Limited, Live View, AF.S, Face Detection"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to reproduce if you can.
+    validations:
+      required: true
