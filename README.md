@@ -12,11 +12,19 @@ A port of selected features from evilpunisher78's
 
 | Feature | What it does | Status |
 |---|---|---|
-| `iso50` | ISO 50, 64 and 80 below ISO 100 (shown as 50/70 with 1/2-EV steps). Viewfinder shows "80" for all of them. | works |
+| `iso50` | ISO settings below 100: 50, 64 and 80 with 1/3-EV steps, 50 and 70 with 1/2-EV steps. See the ISO notes below: the real floor is about ISO 70. | works |
 | `shotcount` | MENU › Firmware Info shows the shutter count: `Ver:1.43 12345`. Read-only. | works |
 | `loupe` | MF magnifier opens at the AF point (or face) and can be moved; in MF a half-press opens the magnifier, release closes it. AF frame and AF area selection also usable in MF. | works |
 | `lvfocal` | Live View shows the focal length: the SR "Input Focal Length" for manual lenses, the lens's own value for lenses with contacts (updates while zooming). `--no-zoom` for manual lenses only. | works |
-| `facesel` | Face Detection mode (also in MF): each press of the AF-frame toggle button picks the next face to the right, wrapping around. The choice survives short detector dropouts (~1 s). | works |
+| `facesel` | In Face Detection mode (MF too), each press of the 4-way toggle button (the button that switches the 4-way keys to moving the AF point) moves to the next face to the right, wrapping around. Not the 4-way keys themselves. The choice survives short detector dropouts (~1 s). | works |
+
+### ISO notes
+
+- Set **EV steps and ISO steps to 1/3** to see 50, 64 and 80 properly. With 1/2 steps you get ISO 50 and 70, but
+  both show as **80** in the viewfinder and on the back screen.
+- The sensor's real lower limit seems to be about **ISO 70**. In first tests, ISO 50 and 64 were just ISO 70
+  slightly overexposed (the rest is applied in processing). So below 70 the only "gain" is a risk of clipping your
+  highlights. ISO 80 and 70 are real lower gain.
 
 Details and addresses: [docs/features.md](docs/features.md). How the port was done:
 [docs/porting.md](docs/porting.md). Face selection design: [docs/face-selection.md](docs/face-selection.md).

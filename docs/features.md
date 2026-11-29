@@ -13,8 +13,8 @@ displays it as `1.43Mod -> 1.43`; the camera's own Firmware Info still says 1.43
 
 - 0x026E15C4 `mov r0,#5` → `mov r0,#1` (K-3 II patch ISOLOW at 0x026F3128). The function returns
   the index of the lowest ISO in the ISO step table: 5 = ISO 100, 1 = ISO 50.
-- With 1/3-EV steps the dial gives 50/64/80, with 1/2-EV steps 50/70. The viewfinder segment display
-  shows "80" for all values below 100 (display only).
+- With 1/3-EV steps the dial gives 50/64/80, with 1/2-EV steps 50/70. With 1/2 steps both show as "80" in
+  the viewfinder and on the back screen; set EV and ISO steps to 1/3 to see the values properly.
 - RAW measurements (bracket at 1/3-EV steps): ISO 80 and 70 are real lower analog gain. The analog
   gain bottoms out at about 0.7× (≈ ISO 70); ISO 64 and 50 get the rest only in processing. In the
   RAW file they behave like ISO ~70 with 0.2 / 0.5–0.6 EV more exposure ("expose to the right"):
@@ -70,7 +70,10 @@ a shot can be missed. The K-3 II mod later replaced this with a polling version 
     the text changes.
 - The camera writes the Input Focal Length value to EXIF by itself, no change needed for that.
 
-## facesel: choose the face with the AF-frame toggle button
+## facesel: choose the face with the 4-way toggle button
+
+The 4-way toggle button is the one that normally switches the 4-way keys to moving the AF point; the 4-way
+keys themselves keep their usual functions. In AF area modes other than Face Detection the button works as stock.
 
 See [face-selection.md](face-selection.md) for the design and the reverse engineering behind it.
 

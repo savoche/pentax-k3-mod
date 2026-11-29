@@ -9,7 +9,7 @@ K-3's detector.
 
 ## Design
 
-In Face Detection mode, each press of the AF-frame toggle button (logical key 0x13, which the
+In Face Detection mode, each press of the 4-way toggle button (the one that switches the 4-way keys to moving the AF point) (logical key 0x13, which the
 firmware ignores in face mode) moves the main face to the next face to the right, wrapping to the
 leftmost. The main (double) frame, the magnifier and AF follow, because they all use slot 0 of the
 face list. If the chosen face is gone for longer than the hold time, or fewer than two faces are
