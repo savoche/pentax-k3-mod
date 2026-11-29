@@ -87,3 +87,41 @@ See [face-selection.md](face-selection.md) for the design and the reverse engine
   (`MAGIC = 0x5E1EC7ED`) so stale data is ignored.
 - `HOLD = 20` frames (~1 s): how long the chosen face may be missing before the camera's own choice
   takes over again.
+
+## focusloop: automatic focus-bracketing series
+
+User notes and to-dos: [focusloop.md](focusloop.md) (work in progress).
+
+Use: Live View, AF lens, tripod. RAW/Fx assigned to a function the LV screen ignores (RAW/JPEG cycling,
+exposure bracketing, optical or digital preview are ignored there; SR on/off and LCD panel lighting are not).
+Press RAW/Fx → `SER #0` after the focal length. Focus on the nearest point and take the first shot. From then on
+the camera alternates a focus step toward infinity and a shot by itself. It stops at the far end of the focus
+range (the frame there is still taken, the text shows `END`) or when RAW/Fx is pressed again. A normal shutter
+press continues the series if it ever gets stuck.
+
+- Step size: one depth of focus, N = F × 0.03 × K lens pulses (F = the aperture shown in LV ×10 via
+  0x026E7B0C, K = pulses per mm of image-side focus travel, caf+0x24EE; clamped 5…2000). Direction toward far
+  (`DIR = 1`). The end is detected from the end-stop flag (caf+0x4563) or a step that moved less than half of N.
+- **Step**: hook 0x02788890 (`bl 0x027882C4`, the CAF state-machine wrapper) → step cave 0x02AA1900. When the
+  loop has requested this AF run and the state machine starts (state 1, start type 0 or 2, not movie), it
+  issues one move of N pulses (0x02785C94) instead of the scan and later reports a successful finish.
+- **Loop logic** (0x02AA1C00, run by lvfocal's text code through `fl_tick` 0x02AE0E00 on every refresh):
+  - after each shot (the shutter count `**(0x024F7B94()+0x40)` changes) it starts one LV AF like the LV screen
+    does: `CamAfStart(screen+8, {0, AF area mode (face → 6)}, 0)` 0x026CE6B4;
+  - when the step has finished: `CamAfStop` 0x026CDD8C and "shot wanted";
+  - if the AF run hasn't reached the step cave after `TMO = 12` refreshes: `CamAfStop` and start again (the
+    camera sometimes drops an AF start sent right after a shot).
+- **Shot**: hook 0x02554D74 in the release-control task (`bl 0x026FA6D4`, its wait for events, normally
+  forever) → wrapper 0x02AE0C00. With the loop off it is the original wait. With the loop on it waits
+  `POLL = 10` ticks and, when a shot is wanted, raises the task's own event 0x200 — the "release without
+  half-press" event the IR remote uses — so the camera runs its normal release sequence. AF runs during that
+  release are reported as finished without moving, so focus stays where the step put it.
+- **Key**: hook 0x023239B8 (`bne 0x02322EA8`, RAW/Fx ignored in LV) → 0x02AA1800 toggles the loop.
+- State: lvs+0x8368…0x836D (spare bytes of the LV service object, after facesel's): flags, mode
+  (0x5B wait/step, 0x5C shot wanted, 0x5D release running), step count, END/diagnostic bits, F×10 and the last
+  shutter count (6 bits).
+- `fl_text` 0x02AE0E80 appends ` SER #n` / ` END` to the lvfocal text (or shows it alone when there is no
+  focal length).
+- Limits: Live View only (the camera's interval timer turns LV off, so it can't drive the series); toward
+  infinity only; no frame limit other than the far end.
+

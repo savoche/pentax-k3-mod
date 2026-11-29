@@ -12,7 +12,7 @@ import os
 
 import capstone
 
-from k3mod import facesel, loupe, lvfocal, shotcount
+from k3mod import facesel, focusloop, loupe, lvfocal, shotcount
 from k3mod.firmware import FW_NAME, Image, decrypt, read_official, sha256
 
 FEATURES = {
@@ -21,6 +21,7 @@ FEATURES = {
     'loupe':     'MF magnifier at the AF point, movable; half-press opens it in MF',
     'lvfocal':   'focal length in Live View (SR setting for manual lenses, lens value for lenses with contacts)',
     'facesel':   'pick the face with the AF-frame toggle button (Face Detection, also in MF)',
+    'focusloop': 'automatic focus-bracketing series in Live View, toggled with RAW/Fx (needs lvfocal)',
 }
 
 
@@ -59,9 +60,9 @@ def p_loupe(img):
         img.put(a, old, new)
 
 
-def p_lvfocal(img, zoom=True):
+def p_lvfocal(img, zoom=True, loop=False):
     img.assert_free(lvfocal.STUB, 0xe00)
-    code, hook, orig = lvfocal.build(zoom)
+    code, hook, orig = lvfocal.build(zoom, focusloop if loop else None)
     img.put_free(lvfocal.STUB, code)
     img.put(lvfocal.HOOK, orig, hook)
 
@@ -71,6 +72,19 @@ def p_facesel(img):
     b = facesel.build()
     img.put_free(facesel.KEYCAVE, b['key'])
     img.put_free(facesel.SEL, b['sel'])
+    for a, old, new in b['hooks']:
+        img.put(a, old, new)
+
+
+def p_focusloop(img):
+    # Runs from lvfocal's text code (p_lvfocal(loop=True)); its two small helpers and the release-task
+    # wrapper sit in the free part of lvfocal's slot (0x02AE0C00..0x02AE0FFF).
+    img.assert_free(focusloop.CAVE, 0x800)
+    b = focusloop.build()
+    for k, a in (('key', focusloop.KEYCAVE), ('step', focusloop.STEP), ('ser', focusloop.SERIESF),
+                 ('stepn', focusloop.STEPN), ('rel', focusloop.REL), ('tick', focusloop.FLTICK),
+                 ('text', focusloop.FLTEXT)):
+        img.put_free(a, b[k])
     for a, old, new in b['hooks']:
         img.put(a, old, new)
 
@@ -96,6 +110,8 @@ def main():
     bad = [f for f in feats if f not in FEATURES]
     if bad:
         ap.error(f'unknown feature(s): {", ".join(bad)} (see --list)')
+    if 'focusloop' in feats and 'lvfocal' not in feats:
+        ap.error('focusloop needs lvfocal (it runs from, and shows its status in, the Live View text)')
 
     img = Image(decrypt(read_official(a.fw)))
     p_marker(img)
@@ -103,7 +119,7 @@ def main():
         if f not in feats:
             continue
         if f == 'lvfocal':
-            p_lvfocal(img, zoom=not a.no_zoom)
+            p_lvfocal(img, zoom=not a.no_zoom, loop='focusloop' in feats)
         else:
             globals()['p_' + f](img)
         print('  +', f)

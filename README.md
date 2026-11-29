@@ -17,6 +17,7 @@ A port of selected features from evilpunisher78's
 | `loupe` | MF magnifier opens at the AF point (or face) and can be moved; in MF a half-press opens the magnifier, release closes it. AF frame and AF area selection also usable in MF. | works |
 | `lvfocal` | Live View shows the focal length: the SR "Input Focal Length" for manual lenses, the lens's own value for lenses with contacts (updates while zooming). `--no-zoom` for manual lenses only. | works |
 | `facesel` | In Face Detection mode (MF too), each press of the 4-way toggle button (the button that switches the 4-way keys to moving the AF point) moves to the next face to the right, wrapping around. Not the 4-way keys themselves. The choice survives short detector dropouts (~1 s). | works |
+| `focusloop` | Automatic focus-bracketing series in Live View. Assign RAW/Fx to something the LV screen ignores (e.g. RAW/JPEG cycling), press it in LV to arm, take the first shot yourself: the camera then steps focus toward infinity by one depth-of-focus step and fires the next shot by itself, until the lens reaches the far end (that frame is still taken) or you press RAW/Fx again. Status after the focal length: `50mm SER #12`, `END`. Needs `lvfocal`. Work in progress, see [docs/focusloop.md](docs/focusloop.md). | testing |
 
 ### ISO notes
 
@@ -71,6 +72,8 @@ python tests/test_shotcount.py
 python tests/test_lvfocal.py
 python tests/test_lvfocal_zoom.py
 python tests/test_facesel.py
+python tests/test_focusloop.py
+python tests/test_lvfocal_loop.py
 ```
 
 ## Repository layout

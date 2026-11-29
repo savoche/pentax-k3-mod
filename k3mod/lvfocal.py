@@ -32,10 +32,10 @@ lens_rep:                       @ lens reports its own focal length: read it (mm
     add   sp, sp, #0x88
     mov   r0, r7
     cmp   r0, #0
-    beq   ret0                  @ 0 = lens gives no focal length
+    beq   NOMM                  @ 0 = lens gives no focal length
     ldr   r1, =999900           @ sanity: below 9999 mm
     cmp   r0, r1
-    bhi   ret0
+    bhi   NOMM
     add   r0, r0, #50           @ round to whole mm: (v + 50) / 100 by subtraction
     mov   r1, #0
 div100:
@@ -47,12 +47,37 @@ div100:
 div_done:
     mov   r0, r1
     cmp   r0, #0
-    beq   ret0
+    beq   NOMM
     b     have_mm
 """
-def src(zoom):
+def src(zoom, loop=None):
+  """loop: the focusloop module (or None). With it, the loop logic runs on every refresh and its status
+  ("SER #n", "END") is appended to the focal length (or shown alone when there is no focal length)."""
   ZOOMSRC = ZOOM_ASM if zoom else ""
-  return f"""
+  BUF = 32 if loop else 16
+  TICK = f"""    mov   r0, r4
+    bl    {loop.FLTICK:#x}        @ focusloop logic (needs no focal length)
+""" if loop else ""
+  APPEND = f"""    mov   r0, r7
+    bl    {loop.FLTEXT:#x}        @ append the focusloop status
+    mov   r7, r0
+""" if loop else ""
+  NOMMSRC = f"""
+nomm:                           @ no focal length: show the focusloop status alone, if any
+    mov   r0, sp
+    bl    {loop.FLTEXT:#x}
+    cmp   r0, sp
+    beq   ret0
+    sub   r7, r0, #1            @ drop the leading space
+    mov   r1, sp
+nm_mv:
+    cmp   r1, r7
+    ldrblo r2, [r1, #1]
+    strblo r2, [r1], #1
+    blo   nm_mv
+    b     term
+""" if loop else ""
+  return (f"""
 stub:
     mov   r0, r6
     mov   r1, r8
@@ -67,14 +92,14 @@ stub:
 
 lvf_text:                      @ r0 = LV screen, r1 = text widget -> 0 none, 1 show, 2 show + 96 px higher
     push  {{r4-r10, lr}}
-    sub   sp, sp, #16
+    sub   sp, sp, #{BUF}
     mov   r4, r0
     mov   r5, r1
     ldrb  r0, [r4, #0xf0]
     cmp   r0, #1
     cmpne r0, #5
     bne   ret0
-    ldrb  r0, [r4, #0xf1]
+{TICK}    ldrb  r0, [r4, #0xf1]
     cmp   r0, #0
     bne   ret0
     cmp   r5, #0
@@ -85,16 +110,16 @@ lvf_text:                      @ r0 = LV screen, r1 = text widget -> 0 none, 1 s
     mov   r0, r6
     bl    {LENS_TYPE:#x}
     cmp   r0, #2
-    bhi   {'lens_rep' if zoom else 'ret0'}
+    bhi   {'lens_rep' if zoom else 'NOMM'}
     ldr   r0, [r6, #0xc]        @ settings store
     cmp   r0, #0
-    beq   ret0
+    beq   NOMM
     mov   r1, #0x94
     mov   r2, #0xff
     bl    {SET_GET:#x}
     and   r0, r0, #0xff
     cmp   r0, #38
-    bhs   ret0
+    bhs   NOMM
     ldr   r1, =FOCAL_TAB_ADDR
     add   r1, r1, r0, lsl #1
     ldrh  r0, [r1]              @ mm
@@ -112,6 +137,7 @@ have_mm:
     mov   r0, #0x6d
     strb  r0, [r7], #1
     strb  r0, [r7], #1
+{APPEND}term:
     mov   r0, #0
     strb  r0, [r7]
     @ same text already in widget? glyph vector [w+0x24, w+0x28), glyph = font_tab[c-0x20], font = vt[0xcc](w)
@@ -158,7 +184,7 @@ ret2:
 ret0:
     mov   r0, #0
 out:
-    add   sp, sp, #16
+    add   sp, sp, #{BUF}
     pop   {{r4-r10, pc}}
 
 {ZOOMSRC}
@@ -176,11 +202,11 @@ d_done:
     cmp   r8, #0
     strbne r2, [r7], #1
     bx    lr
-""".replace('FOCAL_TAB_ADDR', f'{FOCAL_TAB:#x}')
+{NOMMSRC}""").replace('FOCAL_TAB_ADDR', f'{FOCAL_TAB:#x}').replace('NOMM', 'nomm' if loop else 'ret0')
 
-def build(zoom=False):
+def build(zoom=False, loop=None):
     ks=keystone.Ks(keystone.KS_ARCH_ARM, keystone.KS_MODE_ARM)
-    code=bytes(ks.asm(src(zoom), STUB)[0])
+    code=bytes(ks.asm(src(zoom, loop), STUB)[0])
     hook=bytes(ks.asm(f"beq {STUB:#x}", HOOK)[0])
     orig=bytes(ks.asm(f"beq {TAIL:#x}", HOOK)[0])
     return code, hook, orig
