@@ -53,8 +53,8 @@ UPSTREAM=path/to/pentax-k3ii-mod python research/match.py
   the K-3's own functions instead of reading items by number.
 - **Code caves**: 113 of the K-3 II mod's 114 cave addresses are also free in K-3 1.43. Used here:
   0x02AA0000 (loupe), 0x02AA1000 (face selection), 0x02AE0000 (shutter count), 0x02AE0200 (LV text).
-- The update-screen template 0x023271ac draws the arrow over any suffix ("1.43Mod -> 1.43"), so it
-  isn't patched; Firmware Info uses its own template.
+- The update screen shows only the version number ("1.43 -> 1.43" for a modded file too), so the
+  header marker isn't visible there; Firmware Info uses its own template.
 
 ## Way of working
 

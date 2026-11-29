@@ -26,8 +26,8 @@ FEATURES = {
 
 
 def p_marker(img):
-    # Header text "Version 1.43" -> "Version 1.43 Mod" (both header copies). Shown by the
-    # updater as "1.43Mod -> 1.43"; the camera itself keeps reporting 1.43.
+    # Header text "Version 1.43" -> "Version 1.43 Mod" (both header copies). The updater screen
+    # still shows "1.43 -> 1.43" and the camera keeps reporting 1.43; the marker is only in the file.
     for o in (0x159, 0x20059):
         img.put(o + 12, b'      ', b' Mod  ')
 

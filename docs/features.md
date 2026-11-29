@@ -6,8 +6,8 @@ the builder checks this before writing.
 
 ## Version marker (always applied)
 
-Header text `Version 1.43` → `Version 1.43 Mod` in both header copies (0x159, 0x20059). The updater
-displays it as `1.43Mod -> 1.43`; the camera's own Firmware Info still says 1.43.
+Header text `Version 1.43` → `Version 1.43 Mod` in both header copies (0x159, 0x20059). The marker is
+only in the file: the updater screen shows `1.43 -> 1.43` and the camera's own Firmware Info still says 1.43.
 
 ## iso50: ISO 50 / 64 / 80
 

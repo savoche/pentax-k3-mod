@@ -30,8 +30,8 @@ A port of selected features from evilpunisher78's
 Details and addresses: [docs/features.md](docs/features.md). How the port was done:
 [docs/porting.md](docs/porting.md). Face selection design: [docs/face-selection.md](docs/face-selection.md).
 
-The camera keeps reporting version 1.43. The updater screen shows `1.43Mod -> 1.43` when you flash
-a modded image, and Ricoh's official 1.43 can be flashed back at any time (the same version is
+The camera keeps reporting version 1.43. The updater screen shows `1.43 -> 1.43` when you flash
+a modded image (the "Mod" marker is only in the file header), and Ricoh's official 1.43 can be flashed back at any time (the same version is
 accepted).
 
 ## Build
