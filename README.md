@@ -34,7 +34,15 @@ The camera keeps reporting version 1.43. The updater screen shows `1.43 -> 1.43`
 a modded image (the "Mod" marker is only in the file header), and Ricoh's official 1.43 can be flashed back at any time (the same version is
 accepted).
 
-## Build
+## Build in your browser (easiest)
+
+Open the **[firmware builder page](https://savoche.github.io/pentax-k3-mod/builder/)**, choose Ricoh's
+`k3_v143.zip`, tick the features you want and download your `fwdc220b.bin`. No installation and no command
+line. Everything runs locally in the browser: the firmware file is not uploaded anywhere. The page produces
+exactly the same file as the Python builder below (`tests/test_web_builder.py` checks this). You can also open
+`docs/builder/index.html` from a downloaded copy of this repository.
+
+## Build with Python
 
 Needs Python 3.9+.
 
@@ -49,10 +57,11 @@ python build.py --fw k3_v143.zip --skip facesel --no-zoom
 
 The builder checks the sha256 of the official file, refuses to patch any byte that isn't exactly
 what it expects, writes the new code only into unused (0xFF) areas, fixes the firmware checksum and
-round-trips the result. An all-features build of the official 1.43 gives:
+round-trips the result. Builds of the official 1.43:
 
 ```
-sha256 93e157e4b6ae492ec7d32274f8a5aea028d28dd1b59615a09b1f8fe2c14bf9b7
+all features                        sha256 edd8bcea7da78664b8eec016895ee7703976acf3678ee6af813e5b8af63d85b4
+all features except focusloop       sha256 93e157e4b6ae492ec7d32274f8a5aea028d28dd1b59615a09b1f8fe2c14bf9b7
 ```
 
 ## Flash
@@ -74,6 +83,7 @@ python tests/test_lvfocal_zoom.py
 python tests/test_facesel.py
 python tests/test_focusloop.py
 python tests/test_lvfocal_loop.py
+python tests/test_web_builder.py      # also needs node
 ```
 
 ## Repository layout
@@ -85,6 +95,8 @@ pfwcrypt/       firmware (de)obfuscation, separate GPL-2.0 tool
 tests/          emulator tests
 research/       porting tools: K-3 II -> K-3 address matching, side-by-side disassembly
 docs/           feature details, porting notes
+docs/builder/   browser builder (GitHub Pages); patch data from tools/export_web.py
+tools/          export_web.py: refreshes the browser builder's patch data
 ```
 
 ## Problems and questions

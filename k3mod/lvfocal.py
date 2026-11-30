@@ -50,23 +50,27 @@ div_done:
     beq   NOMM
     b     have_mm
 """
-def src(zoom, loop=None):
+def src(zoom, loop=None, texts=(), focal=True):
   """loop: the focusloop module (or None). With it, the loop logic runs on every refresh and its status
-  ("SER #n", "END") is appended to the focal length (or shown alone when there is no focal length)."""
+  ("SER #n", "END") is appended to the focal length (or shown alone when there is no focal length).
+  texts: more appenders, each the address of a function r0 = out -> r0 = new end (AAPCS), called after the loop's."""
   ZOOMSRC = ZOOM_ASM if zoom else ""
-  BUF = 32 if loop else 16
+  apps = ([loop.FLTEXT] if loop else []) + list(texts)
+  assert focal or apps, 'focal=False (test builds) needs status text'
+  SKIP = "" if focal else "    b     nomm                  @ test build: status text only, no focal length\n"
+  BUF = 64 if texts else 32 if loop else 16
   TICK = f"""    mov   r0, r4
     bl    {loop.FLTICK:#x}        @ focusloop logic (needs no focal length)
 """ if loop else ""
-  APPEND = f"""    mov   r0, r7
-    bl    {loop.FLTEXT:#x}        @ append the focusloop status
+  APPEND = "".join(f"""    mov   r0, r7
+    bl    {a:#x}        @ append status text
     mov   r7, r0
-""" if loop else ""
-  NOMMSRC = f"""
-nomm:                           @ no focal length: show the focusloop status alone, if any
+""" for a in apps)
+  NOMMSRC = (f"""
+nomm:                           @ no focal length: show the status text alone, if any
     mov   r0, sp
-    bl    {loop.FLTEXT:#x}
-    cmp   r0, sp
+""" + "".join(f"""    bl    {a:#x}
+""" for a in apps) + f"""    cmp   r0, sp
     beq   ret0
     sub   r7, r0, #1            @ drop the leading space
     mov   r1, sp
@@ -76,7 +80,7 @@ nm_mv:
     strblo r2, [r1], #1
     blo   nm_mv
     b     term
-""" if loop else ""
+""") if apps else ""
   return (f"""
 stub:
     mov   r0, r6
@@ -107,7 +111,7 @@ lvf_text:                      @ r0 = LV screen, r1 = text widget -> 0 none, 1 s
     ldr   r6, [r4, #0xb4]       @ camera object
     cmp   r6, #0
     beq   ret0
-    mov   r0, r6
+{SKIP}    mov   r0, r6
     bl    {LENS_TYPE:#x}
     cmp   r0, #2
     bhi   {'lens_rep' if zoom else 'NOMM'}
@@ -202,11 +206,11 @@ d_done:
     cmp   r8, #0
     strbne r2, [r7], #1
     bx    lr
-{NOMMSRC}""").replace('FOCAL_TAB_ADDR', f'{FOCAL_TAB:#x}').replace('NOMM', 'nomm' if loop else 'ret0')
+{NOMMSRC}""").replace('FOCAL_TAB_ADDR', f'{FOCAL_TAB:#x}').replace('NOMM', 'nomm' if apps else 'ret0')
 
-def build(zoom=False, loop=None):
+def build(zoom=False, loop=None, texts=(), focal=True):
     ks=keystone.Ks(keystone.KS_ARCH_ARM, keystone.KS_MODE_ARM)
-    code=bytes(ks.asm(src(zoom, loop), STUB)[0])
+    code=bytes(ks.asm(src(zoom, loop, texts, focal), STUB)[0])
     hook=bytes(ks.asm(f"beq {STUB:#x}", HOOK)[0])
     orig=bytes(ks.asm(f"beq {TAIL:#x}", HOOK)[0])
     return code, hook, orig

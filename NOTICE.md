@@ -23,11 +23,13 @@ is distributed under the same PolyForm Noncommercial license, keeping the upstre
 `pfwcrypt/` (firmware obfuscation/deobfuscation) reimplements the algorithm of
 [pfwtool](https://github.com/twang2218/pentax-firmware-tool) by Tao Wang, which builds on work by
 MooseV2, svenpeter42 and bootcoder. It is licensed under the GNU General Public License version 2
-(full text in `pfwcrypt/COPYING`), not under the license of this repository.
+(full text in `pfwcrypt/COPYING`), not under the license of this repository. The same applies to its
+JavaScript port `docs/builder/pfwcrypt.js` used by the browser builder.
 
 It is kept as a separate, stand-alone program: no other code in this repository imports or links it.
 The builder (`k3mod/firmware.py`) only runs `pfwcrypt/pfwcrypt.py` as a subprocess on files, the same way
-it would run any other external tool.
+it would run any other external tool. The browser builder loads `pfwcrypt.js` as a separate script file and
+only calls its one function.
 
 ## Disclaimer
 
