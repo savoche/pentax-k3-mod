@@ -13,7 +13,10 @@
 import struct
 import sys
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:          # pure-Python fallback below (a few seconds slower)
+    np = None
 
 M = 0xFFFFFFFF
 
@@ -27,13 +30,20 @@ def _key_of(iv):
         for j in range(4):
             k[i + 8 * j] = (tmp[i] + iv[j] - 1) & M
             k[i + 8 * j + 4] = (tmp[i] - iv[j] - 1) & M
-    return np.array(k, dtype=np.uint64)
+    return k
 
 
 def _xor_region(buf, base, iv_off, start, length):
     assert start % 0x80 == 0 and length % 0x80 == 0
     key = _key_of(struct.unpack_from('<4I', buf, base + iv_off))
     nblk = length // 0x80
+    if np is None:
+        pack = struct.Struct('<32I').pack
+        ks = b''.join(pack(*[(k - off) & M for k in key]) for off in range(start, start + length, 0x80))
+        a = int.from_bytes(bytes(buf[base + start:base + start + length]), 'little')
+        buf[base + start:base + start + length] = (a ^ int.from_bytes(ks, 'little')).to_bytes(length, 'little')
+        return
+    key = np.array(key, dtype=np.uint64)
     offs = (np.arange(nblk, dtype=np.uint64) * 0x80 + start)[:, None]
     ks = ((key[None, :] - offs) & M).astype('<u4')
     a = np.frombuffer(bytes(buf[base + start:base + start + length]), '<u4').reshape(nblk, 32)

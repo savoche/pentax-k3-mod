@@ -70,6 +70,9 @@ Same as an official update: copy `build/fwdc220b.bin` to the root of a freshly f
 fully charged battery, hold MENU while switching on, follow the prompts. To go back, flash Ricoh's
 original `fwdc220b.bin` the same way.
 
+To check what is really in the camera afterwards, connect it in USB mode MSC and run
+`python tools\k3usb.py compare --fw build\fwdc220b.bin` (Windows, read only; see [docs/usb.md](docs/usb.md)).
+
 ## Tests
 
 The new ARM code is tested in the [unicorn](https://www.unicorn-engine.org/) emulator against Python
@@ -84,6 +87,7 @@ python tests/test_facesel.py
 python tests/test_focusloop.py
 python tests/test_lvfocal_loop.py
 python tests/test_web_builder.py      # also needs node
+python -m pytest tests/test_k3usb.py  # USB tool vs a model of the camera; no camera needed
 ```
 
 ## Repository layout
@@ -97,6 +101,7 @@ research/       porting tools: K-3 II -> K-3 address matching, side-by-side disa
 docs/           feature details, porting notes
 docs/builder/   browser builder (GitHub Pages); patch data from tools/export_web.py
 tools/          export_web.py: refreshes the browser builder's patch data
+                k3usb.py: read camera memory over USB (docs/usb.md)
 ```
 
 ## Problems and questions
