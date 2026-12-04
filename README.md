@@ -17,6 +17,9 @@ A port of selected features from evilpunisher78's
 | `loupe` | MF magnifier opens at the AF point (or face) and can be moved; in MF a half-press opens the magnifier, release closes it. AF frame and AF area selection also usable in MF. | works |
 | `lvfocal` | Live View shows the focal length: the SR "Input Focal Length" for manual lenses, the lens's own value for lenses with contacts (updates while zooming). `--no-zoom` for manual lenses only. | works |
 | `facesel` | In Face Detection mode (MF too), each press of the 4-way toggle button (the button that switches the 4-way keys to moving the AF point) moves to the next face to the right, wrapping around. Not the 4-way keys themselves. The choice survives short detector dropouts (~1 s). | works |
+| `ettr` | **ETTR in Live View** with centre-weighted metering: the camera exposes as bright as possible without clipping. The brightest 2 % of the picture lands about 0.4 EV under RAW clipping (green channel), within −4 … +3 EV; exposure compensation still shifts it. Multi-segment and spot are stock. **Use ISO 80 or higher** (Auto ISO lower limit 80+): ISO 50 and 64 have about 0.5 EV less highlight headroom and clip slightly. Live View recovers from heavy overexposure a little slower than stock. See [docs/features.md](docs/features.md#ettr-expose-to-the-right-in-live-view). | works |
+| `menuframe` | Dark menu background with an orange frame (visible at the left and right edges of the menu), so you can see that modified firmware is running. Our own picture replaces Ricoh's menu texture. | works |
+| `peakblink` | Focus peaking in Live View blinks (250 ms on / 250 ms off) instead of staying on. The K-3's peaking sharpens edges in the luminance, it has no colour; blinking makes it easy to tell apart from scene detail. Idea from the K-3 II mod. | works |
 | `focusloop` | Automatic focus-bracketing series in Live View. Assign RAW/Fx to something the LV screen ignores (e.g. RAW/JPEG cycling), press it in LV to arm, take the first shot yourself: the camera then steps focus toward infinity by one depth-of-focus step and fires the next shot by itself, until the lens reaches the far end (that frame is still taken) or you press RAW/Fx again. Status after the focal length: `50mm SER #12`, `END`. Needs `lvfocal`. Work in progress, see [docs/focusloop.md](docs/focusloop.md). | testing |
 
 ### ISO notes
@@ -60,8 +63,8 @@ what it expects, writes the new code only into unused (0xFF) areas, fixes the fi
 round-trips the result. Builds of the official 1.43:
 
 ```
-all features                        sha256 edd8bcea7da78664b8eec016895ee7703976acf3678ee6af813e5b8af63d85b4
-all features except focusloop       sha256 93e157e4b6ae492ec7d32274f8a5aea028d28dd1b59615a09b1f8fe2c14bf9b7
+all features                        sha256 77672e5c34bf52b6f38db52c3429b271d93fc24985d1d514ce1a755f1cc10201
+all features except focusloop       sha256 03257cd57bcc5546e9ac796cfbaa8044c9e3bda4741033bfd2cb16f5f9292d65
 ```
 
 ## Flash
@@ -86,6 +89,7 @@ python tests/test_lvfocal_zoom.py
 python tests/test_facesel.py
 python tests/test_focusloop.py
 python tests/test_lvfocal_loop.py
+python tests/test_ettr.py
 python tests/test_web_builder.py      # also needs node
 python -m pytest tests/test_k3usb.py  # USB tool vs a model of the camera; no camera needed
 ```

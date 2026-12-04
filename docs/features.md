@@ -125,3 +125,53 @@ press continues the series if it ever gets stuck.
 - Limits: Live View only (the camera's interval timer turns LV off, so it can't drive the series); toward
   infinity only; no frame limit other than the far end.
 
+
+## ettr: expose to the right in Live View
+
+Active in Live View with **centre-weighted** metering; other modes are stock. Code: `k3mod/ettr.py`
+(0x02B10000, 896 bytes), tests: `tests/test_ettr.py`.
+
+- **Hooks** (the K-3 II mod's sites, ported): HETA 0x024BEDE0 `mov r1, r0` after the full LV metering
+  0x024D3FBC → `bl hm_a` (recalculates, returns m − lc); HETB 0x024BF3E4 `movw r1, #0x6c64` after the follow-up
+  metering → `bl hm_b` (applies lc). State lc in the unused last slot of the AE grid array (ae+0x16C8 =
+  slot 1439, magic 0x48A1 in the top half).
+- **Inputs:** the 32×32 LV metering grid (ae+0x4C, log luminance, 256 per EV), its 98th percentile p, the
+  metered value m and the AE target z (exposure compensation moves z by 256 per EV).
+- **Model** (body tests with RAW analysis, green channel = the first to clip): RAW headroom of the P98 cell
+  H = K − (p − m + lc)/256 − comp, with **K = 3.1…3.3 EV at ISO 80…400**, independent of scene and light.
+  ISO 50 / 64 lose about 0.55 / 0.45 EV (the sensor's analog floor is about ISO 70; below it the extra
+  exposure stays in the RAW).
+- **Rule:** t1 = 256·(3.25 − 0.4) − (p − m) = 730 − (p − m) puts the P98 cell 0.4 EV under clipping. The LV
+  frame itself clips about 0.5 EV before the RAW, so t2 = lc + 3001 − p keeps the LV P98 at or below 3001
+  (= the same target in LV units). t = min(t1, t2), clamped to −1024 … +768 (−4 … +3 EV); lc moves half way
+  per metering (dead band 1/32 EV, at most 1 EV per step). A downward move caused by t2 waits until the AE loop
+  has settled (|m − lc − z| < 1/8 EV), so a pinned, clipped LV frame steps down instead of pumping.
+- **Body results** (test 20c, K 3.15): 0.53–0.65 EV headroom at ISO 80–400, nothing clipped; ISO 64 clipped
+  2.4 %. The release uses K 3.25 (aim 0.4 EV).
+- A scene with a bright area of about 2 % right at the percentile boundary can clip that area slightly: the
+  rule allows the brightest 2 % to clip by design.
+
+## menuframe: orange menu frame
+
+The camera keeps three 720×480 background JPEGs in the image; the table at 0x02DDDEAC holds
+{ptr, size, width, height} for each. The menu uses picture 2 (0x02DD3083, 44585 bytes). `k3mod/menuframe.py`
+writes our own picture (`k3mod/assets/menu_bg.jpg`: dark gradient, orange frame, 30697 bytes, baseline,
+4:2:0) in its place and updates the size. 0x027C67F0 copies size + 10 bytes into a 60324-byte buffer, so
+anything up to the original size is safe. The menu's tab bar and MENU bar are drawn over the background, so
+only the left and right edges of the frame show.
+
+## peakblink: blinking focus peaking
+
+The K-3's focus peaking is not an overlay. Switching it on makes the image processor use a second, stronger
+edge-enhancement set, so edges are sharpened in the luminance; there is no colour parameter. The K-3 II mod
+(PKBLK) makes it blink, which is easier to see; `k3mod/peakblink.py` is our own implementation for 1.43.
+
+- Getter 0x024DFB0C `ldrb r0,[r0,#0xd4]; bx lr` (Live View parameter block, peaking setting). Its three callers
+  are in the image-tuning service: row select 0x024BA32C, change detection 0x024BA90C, edge unit 0x024D6770.
+- Hook: first word -> `b 0x02B14000`. The cave returns the original value unless peaking is on and Live View is
+  live (+0x92); then, using the system time from 0x024C406C (tk_get_otm wrapper, SYSTIM {hi, lo} in ms, `lo`
+  used), it returns 0 during every other 250 ms. The firmware's own change detection then reloads the edge set,
+  exactly as when peaking is toggled. No RAM is used.
+- Division by 250 is a reciprocal multiply ((t * 0x10624DD3) >> 36), exact for every 32-bit t.
+- Body test (test 22): blinks as intended; the spacing is not always perfectly even (it switches when the firmware re-applies the LV parameters), which is fine.
+- Tests: `tests/test_peakblink.py` (needs K3_FW) runs the hooked getter on the real image in unicorn.

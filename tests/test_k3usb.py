@@ -171,10 +171,24 @@ def make_log(seq, nent=64, shot_at=()):
     return area
 
 
+RING, AE = 0x41234000, 0x40B93AA0
+
+
+def log_mem(area, ring=RING, vt=k3usb.AE_VTABLE):
+    """Camera memory with the 19b chain: [AE_PTR] -> AE object -> slot 1437 -> ring."""
+    ae = bytearray(k3usb.AE_SLOT_RING + 4)
+    struct.pack_into('<I', ae, 0, vt)
+    struct.pack_into('<I', ae, k3usb.AE_SLOT_RING, ring)
+    mem = {k3usb.AE_PTR: struct.pack('<I', AE), AE: ae}
+    if area is not None:
+        mem[RING] = area
+    return mem
+
+
 def test_log_ring_and_releases():
-    cam = FakeCamera({k3usb.LOG_ADDR: make_log(100, shot_at=(50, 80))})
+    cam = FakeCamera(log_mem(make_log(100, shot_at=(50, 80))))
     hdr, rows = k3usb.read_log(k3usb.K3(cam))
-    assert hdr['seq'] == 100 and len(rows) == 64
+    assert hdr['seq'] == 100 and len(rows) == 64 and hdr['addr'] == RING
     assert [r['seq'] for r in rows] == list(range(36, 100))         # oldest first across the wrap
     r = rows[0]
     assert r['m'] == 2036 and r['lc'] == -200 and r['z'] == 2527 and r['p'] == 2700 and r['max'] == 2900
@@ -186,9 +200,13 @@ def test_log_ring_and_releases():
 
 
 def test_log_short_and_missing():
-    cam = FakeCamera({k3usb.LOG_ADDR: make_log(10)})
+    cam = FakeCamera(log_mem(make_log(10)))
     hdr, rows = k3usb.read_log(k3usb.K3(cam))
     assert [r['seq'] for r in rows] == list(range(10))
-    cam = FakeCamera({k3usb.LOG_ADDR: bytearray(b'\xff' * 0x2100)})
-    with pytest.raises(k3usb.CameraError):
-        k3usb.read_log(k3usb.K3(cam))
+    for mem, msg in ((log_mem(bytearray(b'\xff' * 0x2100)), 'no log header'),   # junk at the address
+                     (log_mem(None, ring=0), 'no log yet'),                     # not allocated yet
+                     (log_mem(None, ring=1), 'could not allocate'),             # allocation failed
+                     (log_mem(None, ring=0x02B20000), 'unexpected log address'),
+                     (log_mem(None, vt=0x1234), 'AE object not found')):
+        with pytest.raises(k3usb.CameraError, match=msg):
+            k3usb.read_log(k3usb.K3(cam := FakeCamera(mem)))

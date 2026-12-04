@@ -10,3 +10,5 @@ __pycache__/
 *.pyc
 .venv/
 addr_map.json
+# Camera logs and analysis output (k3usb log --csv, RAW headroom scripts)
+*.csv

@@ -12,7 +12,7 @@ import os
 
 import capstone
 
-from k3mod import facesel, focusloop, loupe, lvfocal, shotcount
+from k3mod import ettr, facesel, focusloop, loupe, lvfocal, menuframe, peakblink, shotcount
 from k3mod.firmware import FW_NAME, Image, decrypt, read_official, sha256
 
 FEATURES = {
@@ -22,6 +22,9 @@ FEATURES = {
     'lvfocal':   'focal length in Live View (SR setting for manual lenses, lens value for lenses with contacts)',
     'facesel':   'pick the face with the AF-frame toggle button (Face Detection, also in MF)',
     'focusloop': 'automatic focus-bracketing series in Live View, toggled with RAW/Fx (needs lvfocal)',
+    'ettr':      'ETTR in Live View with centre-weighted metering: brightest 2 % about 0.4 EV under RAW clipping (use ISO 80 or higher)',
+    'menuframe': 'orange frame on the menu background, so you can see modified firmware is running',
+    'peakblink': 'focus peaking blinks in Live View (250 ms on / 250 ms off) instead of staying on',
 }
 
 
@@ -85,6 +88,27 @@ def p_focusloop(img):
                  ('stepn', focusloop.STEPN), ('rel', focusloop.REL), ('tick', focusloop.FLTICK),
                  ('text', focusloop.FLTEXT)):
         img.put_free(a, b[k])
+    for a, old, new in b['hooks']:
+        img.put(a, old, new)
+
+
+def p_ettr(img):
+    img.assert_free(ettr.CAVE, 0x400)
+    b = ettr.build()
+    img.put_free(ettr.HM_A, b['code'])
+    for a, old, new in b['hooks']:
+        img.put(a, old, new)
+
+
+def p_menuframe(img):
+    menuframe.apply(img)
+
+
+def p_peakblink(img):
+    img.assert_free(peakblink.CAVE, 0x100)
+    b = peakblink.build()
+    assert len(b['code']) <= 0x100
+    img.put_free(peakblink.CAVE, b['code'])
     for a, old, new in b['hooks']:
         img.put(a, old, new)
 

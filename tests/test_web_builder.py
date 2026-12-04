@@ -23,7 +23,7 @@ def py_build(feats, zoom):
     return sha256(img.finish())
 
 cases = [(list(B.FEATURES), True), (list(B.FEATURES), False), ([f for f in B.FEATURES if f != 'focusloop'], True),
-         ([], True), (['iso50', 'shotcount'], True), (['lvfocal'], False), (['loupe', 'facesel', 'lvfocal', 'focusloop'], True)]
+         ([], True), (['iso50', 'shotcount'], True), (['lvfocal'], False), (['loupe', 'facesel', 'lvfocal', 'focusloop'], True), (['ettr', 'menuframe'], True), (['peakblink'], True)]
 d = tempfile.mkdtemp()
 binp = os.path.join(d, 'fwdc220b.bin'); open(binp, 'wb').write(enc)
 zipp = os.path.join(d, 'k3_v143.zip')

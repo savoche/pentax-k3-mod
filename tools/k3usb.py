@@ -48,9 +48,10 @@ SAFE_RANGES = [
 # camera's DMA path for multi-packet transfers). So we read in blocks just under one packet.
 BLOCK = 0x1F0
 
-# Parts of the image the firmware itself writes at run time, so they differ from the file on a healthy camera.
+# Parts of the flash the firmware itself rewrites (through its flash driver), so they differ from the file on a
+# healthy camera. (0x02000000.. is XIP NOR flash, not RAM.)
 RUNTIME_DATA = [
-    (0x02200000, 0x10000),   # table cleared and initialised by 0x0258BDF4 (0x4000 words; body read a55a5aa5 …)
+    (0x02200000, 0x10000),   # settings block: 0x0258BE28 copies it to RAM 0x40150000 (body read a55a5aa5 …)
 ]
 
 
@@ -362,9 +363,14 @@ def merge(ranges, gap=0x100):
     return out
 
 
-# --------------------------------------------------------------------------- RAM log (test build 19 and later)
+# --------------------------------------------------------------------------- RAM log (test build 19b and later)
+#
+# Test 19 put the ring at 0x02B20000, but 0x02000000.. is the XIP NOR flash: the stores were ignored. From 19b
+# the camera allocates the ring on the heap once and keeps its address in AE grid slot 1437:
+#   [0x40477F84] = AE object (vtable 0x02A47034), [AE + 0x16C0] = ring (0 = not yet, 1 = allocation failed).
 
-LOG_ADDR, LOG_HDR = 0x02B20000, 0x100
+AE_PTR, AE_VTABLE, AE_SLOT_RING = 0x40477F84, 0x02A47034, 0x16C0
+LOG_HDR = 0x100
 LOG_MAGIC = 0x474C334B                       # 'K3LG'
 Z0 = 2271                                    # AE target at 0 EV compensation (body test 16)
 LOG_FIELDS = ['seq', 'tick', 'shots', 'mode', 'hm', 'm', 'lc', 'z', 'p', 'max', 'e', 'B']
@@ -388,15 +394,32 @@ def decode_entry(raw):
                 e=None if e == inv else _s32(e), B=None if bv == inv else _s32(bv))
 
 
+def find_log(cam):
+    """Address of the ring header, via the AE object."""
+    rd = lambda a: struct.unpack('<I', cam.read(a, 4))[0]
+    ae = rd(AE_PTR)
+    if not 0x40000000 <= ae < 0x48000000 or ae & 3 or rd(ae) != AE_VTABLE:
+        raise CameraError(f'AE object not found ([{AE_PTR:#x}] = {ae:#x}); wrong firmware?')
+    ring = rd(ae + AE_SLOT_RING)
+    if ring == 0:
+        raise CameraError('no log yet: it starts when Live View first shows its info line after power on '
+                          '(needs test build 19b or later; switching off clears it)')
+    if ring == 1:
+        raise CameraError('the camera could not allocate the log buffer (heap full?)')
+    if not 0x40000000 <= ring < 0x48000000 or ring & 3:
+        raise CameraError(f'unexpected log address {ring:#x} in the AE object')
+    return ring
+
+
 def read_log(cam, last=None):
     """Returns (header dict, list of entries oldest first)."""
+    LOG_ADDR = find_log(cam)
     magic, ver, esz, nent, seq, cntp, tick, shots = struct.unpack('<8I', cam.read(LOG_ADDR, 32))
     if magic != LOG_MAGIC:
-        raise CameraError('no log in the camera (needs test build 19 or later; the log starts with the first '
-                          'Live View metering after power on and is cleared by switching off)')
+        raise CameraError(f'no log header at {LOG_ADDR:#x}')
     if esz != 32 or nent == 0 or nent & (nent - 1) or nent > 0x10000:
         raise CameraError(f'unexpected log header (entry size {esz}, {nent} entries)')
-    hdr = dict(version=ver, entries=nent, seq=seq, tick=tick, shots=shots)
+    hdr = dict(version=ver, entries=nent, seq=seq, tick=tick, shots=shots, addr=LOG_ADDR)
     count = min(seq, nent)
     if last:
         count = min(count, last)
@@ -440,7 +463,8 @@ LOG_HEAD = (f"{'seq':>7} {'tick':>6} {'shots':>7} {'mode':>5} {'m':>6} {'lc EV':
 def cmd_log(args):
     cam = open_camera(args)
     hdr, rows = read_log(cam, args.last)
-    print(f"log: {hdr['seq']} meterings since power on, {len(rows)} read; shutter count {hdr['shots']}",
+    print(f"log at {hdr['addr']:#x}: {hdr['seq']} meterings since power on, {len(rows)} read; "
+          f"shutter count {hdr['shots']}",
           file=sys.stderr)
     if args.csv:
         import csv
@@ -523,6 +547,42 @@ def cmd_read(args):
         hexdump(d, args.addr)
 
 
+AE_SIZE, MO_SIZE = 0x6CC4, 0x1C00
+
+
+def cmd_aedump(args):
+    """Save the Live View AE object and its metering object (for finding fields by comparing dumps)."""
+    cam = open_camera(args)
+    rd = lambda a: struct.unpack('<I', cam.read(a, 4))[0]
+    ae = rd(AE_PTR)
+    if not 0x40000000 <= ae < 0x48000000 or ae & 3 or rd(ae) != AE_VTABLE:
+        raise CameraError(f'AE object not found ([{AE_PTR:#x}] = {ae:#x})')
+    mo = rd(ae + 0x18)
+    blobs = [('ae', ae, cam.read(ae, AE_SIZE, progress=True))]
+    if 0x40000000 <= mo < 0x48000000 and not mo & 3:
+        blobs.append(('mo', mo, cam.read(mo, MO_SIZE, progress=True)))
+    with open(args.out, 'wb') as f:
+        for name, a, d in blobs:
+            f.write(struct.pack('<4sII', name.encode().ljust(4, b'\0'), a, len(d)) + d)
+    print(f"wrote {args.out}: " + ', '.join(f'{n} at {a:#x} ({len(d):#x} bytes)' for n, a, d in blobs))
+
+
+CAM_MGR_OBJ, STORE_SIZE = 0x4049E940, 0x2400   # camera manager singleton (getter 0x024F7B94); settings store at +0xC
+
+
+def cmd_setdump(args):
+    """Save the camera settings store (setting values: store + 0x554 + bank * 0x418 + id)."""
+    cam = open_camera(args)
+    rd = lambda a: struct.unpack('<I', cam.read(a, 4))[0]
+    st = rd(CAM_MGR_OBJ + 0xC)
+    if not 0x40000000 <= st < 0x48000000 or st & 3:
+        raise CameraError(f'settings store pointer {st:#x} looks wrong')
+    d = cam.read(st, STORE_SIZE, progress=True)
+    with open(args.out, 'wb') as f:
+        f.write(struct.pack('<4sII', b'set', st, len(d)) + d)
+    print(f'wrote {args.out}: settings store at {st:#x}, current bank {d[0x2380]}')
+
+
 def cmd_compare(args):
     img = load_flashed_image(args.fw)
     if args.range:
@@ -545,7 +605,7 @@ def cmd_compare(args):
             continue
         diffs = [i for i in range(n) if got[i] != want[i]]
         if is_runtime_data(a, n):
-            print(f'runtime  {a:#010x}+{n:#x}: {len(diffs)} bytes differ (firmware data area, expected)')
+            print(f'settings {a:#010x}+{n:#x}: {len(diffs)} bytes differ (camera settings block in flash, expected)')
             continue
         bad += 1
         print(f'MISMATCH {a:#010x}+{n:#x}: {len(diffs)} bytes differ, first at {a + diffs[0]:#010x} '
@@ -592,16 +652,20 @@ def main(argv=None):
     c = sub.add_parser('compare', help='compare camera memory with a firmware file')
     c.add_argument('--fw', required=True, help='the fwdc220b.bin you flashed (or Ricoh\'s zip)')
     c.add_argument('--range', nargs=2, action='append', metavar=('ADDR', 'LEN'))
-    lg = sub.add_parser('log', help='fetch the metering log (test build 19 and later)')
+    lg = sub.add_parser('log', help='fetch the metering log (test build 19b and later)')
     lg.add_argument('--csv', help='write every entry to this CSV file')
     lg.add_argument('--last', type=num, help='only the newest N entries')
     lg.add_argument('--all', action='store_true', help='also print every entry')
+    ad = sub.add_parser('aedump', help='save the Live View AE object + metering object to a file')
+    ad.add_argument('out')
+    sd = sub.add_parser('setdump', help='save the camera settings store to a file')
+    sd.add_argument('out')
     pr = sub.add_parser('probe', help='diagnose reads that come back as zeros')
     pr.add_argument('--fw', help='the flashed fwdc220b.bin, to compare')
     args = ap.parse_args(argv)
     try:
         return {'list': cmd_list, 'selftest': cmd_selftest, 'read': cmd_read,
-                'compare': cmd_compare, 'probe': cmd_probe, 'log': cmd_log}[args.cmd](args) or 0
+                'compare': cmd_compare, 'probe': cmd_probe, 'log': cmd_log, 'aedump': cmd_aedump, 'setdump': cmd_setdump}[args.cmd](args) or 0
     except CameraError as e:
         print('error:', e, file=sys.stderr)
         return 2
