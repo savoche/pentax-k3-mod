@@ -23,7 +23,7 @@ FEATURES = {
     'facesel':   'pick the face with the AF-frame toggle button (Face Detection, also in MF)',
     'focusloop': 'automatic focus-bracketing series in Live View, toggled with RAW/Fx (needs lvfocal)',
     'ettr':      'ETTR in Live View with centre-weighted metering: brightest 2 % about 0.4 EV under RAW clipping (use ISO 80 or higher)',
-    'menuframe': 'orange frame on the menu background, so you can see modified firmware is running',
+    'menuframe': 'orange side bars on the menu background, so you can see modified firmware is running',
     'peakblink': 'focus peaking blinks in Live View (250 ms on / 250 ms off) instead of staying on',
 }
 

@@ -151,14 +151,14 @@ Active in Live View with **centre-weighted** metering; other modes are stock. Co
 - A scene with a bright area of about 2 % right at the percentile boundary can clip that area slightly: the
   rule allows the brightest 2 % to clip by design.
 
-## menuframe: orange menu frame
+## menuframe: orange side bars on the menu
 
 The camera keeps three 720×480 background JPEGs in the image; the table at 0x02DDDEAC holds
-{ptr, size, width, height} for each. The menu uses picture 2 (0x02DD3083, 44585 bytes). `k3mod/menuframe.py`
-writes our own picture (`k3mod/assets/menu_bg.jpg`: dark gradient, orange frame, 30697 bytes, baseline,
-4:2:0) in its place and updates the size. 0x027C67F0 copies size + 10 bytes into a 60324-byte buffer, so
-anything up to the original size is safe. The menu's tab bar and MENU bar are drawn over the background, so
-only the left and right edges of the frame show.
+{ptr, size, width, height} for each. The menu uses picture 1 (0x02DCB75B, 31016 bytes; found with test 23,
+which gave each picture its own frame colour). `k3mod/menuframe.py` writes our own picture
+(`k3mod/assets/menu_bg.jpg`: dark gradient with an 8-pixel orange bar at the left and right edges, 6729 bytes,
+baseline, 4:2:0) in its place and updates the size. 0x027C67F0 copies size + 10 bytes into a 60324-byte
+buffer, so anything up to the original size is safe. Pictures 0 and 2 are not changed.
 
 ## peakblink: blinking focus peaking
 

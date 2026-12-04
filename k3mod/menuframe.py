@@ -1,15 +1,17 @@
 # K-3 1.43: orange frame on the menu background, to show at a glance that modified firmware is running
 # (feature `menuframe`). The camera keeps three 720x480 background JPEGs in the image; table 0x02DDDEAC holds
-# 3 x {u32 ptr, u32 size, u16 w, u16 h}. The menu uses picture 2 (0x02DD3083, 0xAE29 bytes, dark texture).
+# 3 x {u32 ptr, u32 size, u16 w, u16 h}.
 # Body test (2026-12-04): the tab bar and the MENU bar are drawn over it, so only the left/right edges of the
 # frame are visible in the menu. 0x027C67F0 copies size + 0xA bytes into a 0xEBA4-byte buffer, so a picture
 # up to the original size is safe in place.
-# The replacement is our own artwork (assets/menu_bg.jpg: dark gradient, orange frame, no Ricoh pixels),
-# baseline JPEG, 720x480, 4:2:0 like the original.
+# Correction (test 23, 2026-12-04): the menu uses picture 1 (B, 0x02DCB75B, 0x7928 bytes), not picture 2. With
+# our own picture in B the whole frame and text showed; Tore prefers just the orange side bars.
+# The replacement is our own artwork (assets/menu_bg.jpg: dark gradient, orange bars at the left and right
+# edges, no Ricoh pixels), baseline JPEG, 720x480, 4:2:0 like the original.
 import os, struct
 TABLE = 0x02DDDEAC
-INDEX = 2
-PIC, PIC_SIZE = 0x02DD3083, 0xAE29
+INDEX = 1
+PIC, PIC_SIZE = 0x02DCB75B, 0x7928
 ASSET = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'menu_bg.jpg')
 
 
