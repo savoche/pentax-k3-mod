@@ -5,6 +5,9 @@
 #  t1 = KT - (p - m), KT = 256 * (K - 0.4);  t2 = lc + PLIM - p (keeps the LV P98 out of the LV frame's own
 #  clipping, PLIM = Z0 + KT);  t = min(t1, t2) within -4 .. +3 EV; half steps; downward moves caused by t2 wait
 #  until the AE has settled. Other metering modes are stock.
+#  Positive exposure compensation (Tore, 2026-12-05): moves the target like in the other modes. While comp > 0 and
+#  the LV P98 is at/above the LV limit (PLIM - DEAD), lc is held, so the AE applies the full comp on top of the ETTR
+#  placement (the LV meter is blind above that limit). Negative comp adds headroom as before.
 #  Hooks HETA/HETB in the AE task (K-3 II mod's sites, ported); state in AE grid slot 1439.
 #  Development history: research notes, test builds 16-21 (tools in the project folder).
 import keystone
@@ -97,6 +100,15 @@ compute:                       @ r4 = ae, r5 = m, r6 = path (0 full, 1 apply) ->
     ldr   r2, =8192
     cmp   r5, r2
     bge   c_ret
+    ldr   r3, ={TGT:#x}           @ positive compensation (z above Z0): comp moves the target like in the other
+    ldr   r3, [r4, r3]            @ modes. Once the LV P98 reaches the LV limit it can't see the highlights any
+    ldr   r2, ={Z0}               @ more, so lc is held and the AE adds the rest of the comp on top.
+    cmp   r3, r2
+    ble   c_rule
+    ldr   r2, ={PLIM - DEAD}
+    cmp   r0, r2
+    bge   c_ret
+c_rule:
     sub   r2, r0, r5          @ d = p - m
     ldr   r3, ={KT}
     sub   r3, r3, r2          @ t1 = KT - d

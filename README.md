@@ -17,7 +17,7 @@ A port of selected features from evilpunisher78's
 | `loupe` | MF magnifier opens at the AF point (or face) and can be moved; in MF a half-press opens the magnifier, release closes it. AF frame and AF area selection also usable in MF. | works |
 | `lvfocal` | Live View shows the focal length: the SR "Input Focal Length" for manual lenses, the lens's own value for lenses with contacts (updates while zooming). `--no-zoom` for manual lenses only. | works |
 | `facesel` | In Face Detection mode (MF too), each press of the 4-way toggle button (the button that switches the 4-way keys to moving the AF point) moves to the next face to the right, wrapping around. Not the 4-way keys themselves. The choice survives short detector dropouts (~1 s). | works |
-| `ettr` | **ETTR in Live View** with centre-weighted metering: the camera exposes as bright as possible without clipping. The brightest 2 % of the picture lands about 0.4 EV under RAW clipping (green channel), within −4 … +3 EV; exposure compensation still shifts it. Multi-segment and spot are stock. **Use ISO 80 or higher** (Auto ISO lower limit 80+): ISO 50 and 64 have about 0.5 EV less highlight headroom and clip slightly. Live View recovers from heavy overexposure a little slower than stock. See [docs/features.md](docs/features.md#ettr-expose-to-the-right-in-live-view). | works |
+| `ettr` | **ETTR in Live View** with centre-weighted metering: the camera exposes as bright as possible without clipping. The brightest 2 % of the picture lands about 0.4 EV under RAW clipping (green channel), within −4 … +3 EV; exposure compensation shifts it like in the other modes (+1 = 1 EV brighter, highlights then clip). Multi-segment and spot are stock. **Use ISO 80 or higher** (Auto ISO lower limit 80+): ISO 50 and 64 have about 0.5 EV less highlight headroom and clip slightly. Live View recovers from heavy overexposure a little slower than stock. See [docs/features.md](docs/features.md#ettr-expose-to-the-right-in-live-view). | works |
 | `menuframe` | Dark menu background with orange bars at the left and right edges, so you can see that modified firmware is running. Our own picture replaces Ricoh's menu background. | works |
 | `peakblink` | Focus peaking in Live View blinks (250 ms on / 250 ms off) instead of staying on. The K-3's peaking sharpens edges in the luminance, it has no colour; blinking makes it easy to tell apart from scene detail. Idea from the K-3 II mod. | works |
 | `focusloop` | Automatic focus-bracketing series in Live View. Assign RAW/Fx to something the LV screen ignores (e.g. RAW/JPEG cycling), press it in LV to arm, take the first shot yourself: the camera then steps focus toward infinity by one depth-of-focus step and fires the next shot by itself, until the lens reaches the far end (that frame is still taken) or you press RAW/Fx again. Status after the focal length: `50mm SER #12`, `END`. Needs `lvfocal`. Work in progress, see [docs/focusloop.md](docs/focusloop.md). | testing |
@@ -63,8 +63,8 @@ what it expects, writes the new code only into unused (0xFF) areas, fixes the fi
 round-trips the result. Builds of the official 1.43:
 
 ```
-all features                        sha256 5aaf91c31c7d4808bc902ec9bcc13945257518ad50011a42c1b52dc8adc4b050
-all features except focusloop       sha256 b96ac1dc8f17679a5f7e928983bb7bed79ac4eea9ac72c8940b8c347e6cdcf09
+all features                        sha256 c28d486bdc4d71b64e294ecee9bbd344726a93f28ec9f1700d027b93706f9c77
+all features except focusloop       sha256 16d92baa0bcfa4f7b5cafe523b669cf560b2f83b3d16fb7f3dd611ac121b1789
 ```
 
 ## Flash

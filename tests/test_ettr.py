@@ -52,6 +52,7 @@ def model(path,m,state,mode,n,grid,tgt=2271):
     if path==1: return lc,None
     if not (-4096<m<8192): return lc,None
     p=p98(grid[:n])
+    if tgt>H.Z0 and p>=H.PLIM-H.DEAD: return lc,None       # positive comp at the LV limit: hold
     t1=H.KT-(p-m); t2=lc+H.PLIM-p
     lvb=t2<t1; t=min(t1,t2); t=max(H.LCMIN,min(H.LCMAX,t))
     dl=t-lc
@@ -71,9 +72,10 @@ for it in range(400):
     st=random.choice([0,(H.MAGIC16<<16)|(random.randint(-1024,768)&0xffff),(H.MAGIC16<<16)|0x7fff,0x12340010])
     m=random.choice([random.randint(1500,3000),random.randint(-6000,9000),2271+random.randint(-40,40)-(0 if (st>>16)!=H.MAGIC16 else 0)])
     path=random.choice([0,1]); fl=random.randint(0,31)
-    setup(w=w,h=h,mode=mode,grid=g,slot=st); st=rd(AE+H.SLOT)     # a 1440-cell grid overwrites the slot
+    tg=random.choice([2271,2271,2271-256,2271+128,2271+512,2272])
+    setup(w=w,h=h,mode=mode,grid=g,slot=st,tgt=tg); st=rd(AE+H.SLOT)     # a 1440-cell grid overwrites the slot
     out,r1=call(H.HM_B if path else H.HM_A,m,fl)
-    lc,ns=model(path,m,st,mode,nn,g)
+    lc,ns=model(path,m,st,mode,nn,g,tgt=tg)
     assert out==m-lc,(it,out,m,lc,path,mode,nn)
     assert r1==(0x6c64 if path else (out&0xffffffff)),r1
     assert rd(AE+H.SLOT)==(ns if ns is not None else st),(it,hex(rd(AE+H.SLOT)),ns,hex(st))
@@ -81,8 +83,10 @@ for it in range(400):
 # convergence with the K-model: AE drives out -> z (m settles at z + lc); the LV grid = scene + E, capped at the
 # LV ceiling C; RAW headroom of the true P98 = K - (d + lc)/256 - comp, d = true (uncapped) P98 - mean.
 K=3.25
-def run(scene,z,C,steps=300):
+def run(scene,z,C,steps=300,pre=None):
     setup(grid=[0]*1024,tgt=z); E=z-sum(scene)//1024
+    if pre is not None:                 # continue from a converged comp-0 state (the user dials comp afterwards)
+        E,slot=pre; wr(AE+H.SLOT,slot)
     for k in range(steps):
         gr=[min(C,v+E) for v in scene]
         for i,v in enumerate(gr): wr(AE+H.GRID+4*i,v)
@@ -93,6 +97,7 @@ def run(scene,z,C,steps=300):
     true=[v+E for v in scene]; d=p98(true)-sum(true)//1024
     gr=[min(C,v+E) for v in scene]
     H_raw=K-(d+lc)/256-(z-H.Z0)/256
+    run.state=(E,rd(AE+H.SLOT))
     return lc,H_raw,p98(gr),max(gr)
 random.seed(5)
 scenes=[]
@@ -100,13 +105,20 @@ for spread,bright,frac in ((300,900,30),(500,1500,80),(200,400,20),(150,200,10),
     sc=[random.randint(-spread,spread) for _ in range(1024)]
     for i in range(frac): sc[i]=bright+random.randint(0,40)
     scenes.append(sc)
+res={}
 for si,sc in enumerate(scenes):
-    for comp in (-512,0,256):
+    for comp in (-512,0,256,512):
         for C in (3058,3148):
-            lc,Hr,p,mx=run(sc,H.Z0+comp,C)
+            if comp>0: run(sc,H.Z0,C); lc,Hr,p,mx=run(sc,H.Z0+comp,C,pre=run.state)
+            else: lc,Hr,p,mx=run(sc,H.Z0+comp,C)
             print(f'scene {si} comp {comp:+d} ceil {C}: lc {lc:+d} ({lc/256:+.2f} EV)  RAW headroom {Hr:+.2f} EV  LV p98 {p} max {mx}')
-            if H.LCMIN+16 < lc < H.LCMAX-16:      # target reachable within -4 .. +3 EV
+            res[(si,comp,C)]=(lc,Hr)
+            if comp<=0 and H.LCMIN+16 < lc < H.LCMAX-16:      # target reachable within -4 .. +3 EV
                 assert p<=H.PLIM+2*H.DEAD and Hr-(-comp/256)>=0.39-0.05, (si,comp,C,lc,Hr,p)   # never closer than the margin
+            if comp>0:                                        # positive comp: full comp on top of the comp-0 placement
+                lc0,H0=res[(si,0,C)]
+                if H.LCMIN+16 < lc0 < H.LCMAX-16 and H.Z0+comp+lc0 < C-100:   # else the simulated AE can't reach its target (mean above the LV ceiling)
+                    assert abs((H0-Hr)-comp/256)<=0.15, (si,comp,C,lc0,lc,H0,Hr)
             n+=1
 # bad pointers / modes: inactive, slot untouched
 for kw in (dict(aevt=1),dict(mc=0),dict(mode=2),dict(w=40,h=36)):

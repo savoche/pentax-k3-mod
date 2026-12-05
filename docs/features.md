@@ -146,6 +146,12 @@ Active in Live View with **centre-weighted** metering; other modes are stock. Co
   (= the same target in LV units). t = min(t1, t2), clamped to −1024 … +768 (−4 … +3 EV); lc moves half way
   per metering (dead band 1/32 EV, at most 1 EV per step). A downward move caused by t2 waits until the AE loop
   has settled (|m − lc − z| < 1/8 EV), so a pinned, clipped LV frame steps down instead of pumping.
+- **Positive exposure compensation** (test 29, 2026-12-05) adds on top of the ETTR placement, like in the other
+  modes: +1 = 1 EV brighter than plain ETTR. The LV meter can't see highlights above its own limit, so while
+  comp > 0 and p ≥ 3001 − 8 (PLIM − dead band) lc is held and the AE applies the rest of the comp. Negative comp
+  adds headroom (t1 already contains it via z). lc is remembered from comp 0: entering centre-weighted with
+  positive comp already set right after power-on starts from lc = 0. Body test 29: each comp step ≈ 1 EV;
+  +1 set in multi-segment and then switching to centre-weighted stays 1 EV over.
 - **Body results** (test 20c, K 3.15): 0.53–0.65 EV headroom at ISO 80–400, nothing clipped; ISO 64 clipped
   2.4 %. The release uses K 3.25 (aim 0.4 EV).
 - A scene with a bright area of about 2 % right at the percentile boundary can clip that area slightly: the
