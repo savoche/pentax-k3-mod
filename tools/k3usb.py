@@ -567,7 +567,37 @@ def cmd_aedump(args):
     print(f"wrote {args.out}: " + ', '.join(f'{n} at {a:#x} ({len(d):#x} bytes)' for n, a, d in blobs))
 
 
-CAM_MGR_OBJ, STORE_SIZE = 0x4049E940, 0x2400   # camera manager singleton (getter 0x024F7B94); settings store at +0xC
+# Camera singleton (static object, getter 0x026DFB6C); settings store = [cam + 0xC]. Store layout (K-3 1.43):
+# block at store+0x14 (magic 0xA55A5AA5), global IDs 0x180..0x27F at store+0x14+0x1A8+(id-0x180) (0x100 bytes),
+# banked IDs at store+0x14+0x540+bank*0x418+id, current bank byte at store+0x2380.
+CAM_OBJ, STORE_SIZE = 0x4047FA2C, 0x2400
+CAM_MGR_OBJ = CAM_OBJ
+# global IDs never named as an immediate setting ID in the 1.43 code (first scan, claude notes 2026-12-05)
+FREE_CANDIDATES = (0x18D, 0x193, 0x194, 0x19F, 0x1A1, 0x1A6, 0x1A7, 0x1B1, 0x1B5, 0x1B6, 0x1B7, 0x1C7, 0x1CF, 0x1EB,
+                   0x1EF, 0x239, 0x242, 0x244, 0x245, 0x246, 0x247, 0x25D, 0x261, 0x26A, 0x26B, 0x26D, 0x26E, 0x26F,
+                   0x27E, 0x27F)
+
+
+def cmd_globals(args):
+    """Show the global settings 0x180..0x27F (read only); * marks IDs the firmware code never names directly."""
+    cam = open_camera(args)
+    rd = lambda a: struct.unpack('<I', cam.read(a, 4))[0]
+    st = rd(CAM_OBJ + 0xC)
+    if not 0x40000000 <= st < 0x48000000 or st & 3:
+        raise CameraError(f'settings store pointer {st:#x} looks wrong')
+    blk = st + 0x14
+    magic = rd(blk)
+    g = cam.read(blk + 0x1A8, 0x100)
+    print(f'settings store {st:#x}, block {blk:#x}, magic {magic:#010x} ({"OK" if magic == 0xA55A5AA5 else "unexpected"}), '
+          f'current bank {cam.read(st + 0x2380, 1)[0]}')
+    for row in range(0, 0x100, 16):
+        cells = []
+        for k in range(16):
+            i = 0x180 + row + k
+            cells.append(f"{g[row + k]:02x}{'*' if i in FREE_CANDIDATES else ' '}")
+        print(f'{0x180 + row:#05x}: ' + ' '.join(cells))
+    nz = [f'{i:#x}={g[i - 0x180]}' for i in FREE_CANDIDATES if g[i - 0x180]]
+    print('candidates (*) that are not 0:', ', '.join(nz) if nz else 'none')
 
 
 def cmd_setdump(args):
@@ -658,6 +688,7 @@ def main(argv=None):
     lg.add_argument('--all', action='store_true', help='also print every entry')
     ad = sub.add_parser('aedump', help='save the Live View AE object + metering object to a file')
     ad.add_argument('out')
+    sub.add_parser('globals', help='show the global camera settings 0x180..0x27F (read only)')
     sd = sub.add_parser('setdump', help='save the camera settings store to a file')
     sd.add_argument('out')
     pr = sub.add_parser('probe', help='diagnose reads that come back as zeros')
@@ -665,7 +696,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         return {'list': cmd_list, 'selftest': cmd_selftest, 'read': cmd_read,
-                'compare': cmd_compare, 'probe': cmd_probe, 'log': cmd_log, 'aedump': cmd_aedump, 'setdump': cmd_setdump}[args.cmd](args) or 0
+                'compare': cmd_compare, 'probe': cmd_probe, 'log': cmd_log, 'aedump': cmd_aedump, 'setdump': cmd_setdump,
+            'globals': cmd_globals}[args.cmd](args) or 0
     except CameraError as e:
         print('error:', e, file=sys.stderr)
         return 2
