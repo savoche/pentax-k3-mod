@@ -20,6 +20,7 @@ A port of selected features from evilpunisher78's
 | `ettr` | **ETTR in Live View** with centre-weighted metering: the camera exposes as bright as possible without clipping. The brightest 2 % of the picture lands about 0.4 EV under RAW clipping (green channel), within −4 … +3 EV; exposure compensation shifts it like in the other modes (+1 = 1 EV brighter, highlights then clip). Multi-segment and spot are stock. **Use ISO 80 or higher** (Auto ISO lower limit 80+): ISO 50 and 64 have about 0.5 EV less highlight headroom and clip slightly. Live View recovers from heavy overexposure a little slower than stock. See [docs/features.md](docs/features.md#ettr-expose-to-the-right-in-live-view). | works |
 | `menuframe` | Dark menu background with orange bars at the left and right edges, so you can see that modified firmware is running. Our own picture replaces Ricoh's menu background. | works |
 | `peakblink` | Focus peaking in Live View blinks (250 ms on / 250 ms off) instead of staying on. The K-3's peaking sharpens edges in the luminance, it has no colour; blinking makes it easy to tell apart from scene detail. Idea from the K-3 II mod. | works |
+| `amode` | **Lens list for manual lenses.** You give the builder your lenses (`name, max aperture, S\|M\|A`); on the camera, hold AE-L and turn the front dial to pick one (name in Live View for 3 s; the SR focal length is set). S lenses (auto aperture, no contacts: K, M ...) get the aperture on the rear dial, the F-number on screen and in EXIF, and correct Av exposure; M lenses (stop-down, M42 ...) get the F-number on screen and in EXIF; A lenses (Pentax-A, or a third-party lens the camera only knows as "Sigma or Tamron") get their name in EXIF LensModel. The choice survives power-off. Needs `lvfocal`. Example list: [docs/lenses-example.txt](docs/lenses-example.txt); details: [docs/features.md](docs/features.md#amode-lens-list-for-manual-lenses-a-mode). | works |
 | `focusloop` | Automatic focus-bracketing series in Live View. Assign RAW/Fx to something the LV screen ignores (e.g. RAW/JPEG cycling), press it in LV to arm, take the first shot yourself: the camera then steps focus toward infinity by one depth-of-focus step and fires the next shot by itself, until the lens reaches the far end (that frame is still taken) or you press RAW/Fx again. Status after the focal length: `50mm SER #12`, `END`. Needs `lvfocal`. Work in progress, see [docs/focusloop.md](docs/focusloop.md). | testing |
 
 ### ISO notes
@@ -56,22 +57,29 @@ python build.py --fw k3_v143.zip                      # all features -> build/fw
 python build.py --list                                # feature names
 python build.py --fw k3_v143.zip --only iso50,shotcount
 python build.py --fw k3_v143.zip --skip facesel --no-zoom
+python build.py --fw k3_v143.zip --lenses my-lenses.txt # amode with your lens list
 ```
+
+Without `--lenses`, `amode` is built with an empty list (nothing to pick, no change in behaviour).
 
 The builder checks the sha256 of the official file, refuses to patch any byte that isn't exactly
 what it expects, writes the new code only into unused (0xFF) areas, fixes the firmware checksum and
 round-trips the result. Builds of the official 1.43:
 
 ```
-all features                        sha256 c28d486bdc4d71b64e294ecee9bbd344726a93f28ec9f1700d027b93706f9c77
-all features except focusloop       sha256 16d92baa0bcfa4f7b5cafe523b669cf560b2f83b3d16fb7f3dd611ac121b1789
+all features (empty lens list)      sha256 41555193518b3d508d999f579571335f62c9d6bdc0f7933dc75b2abda3240372
+all features except focusloop       sha256 66936ff290698ff4098b02aaed3ba41a09bd28775d9ab5505d755edd6f745291
+all features except amode           sha256 c28d486bdc4d71b64e294ecee9bbd344726a93f28ec9f1700d027b93706f9c77
 ```
 
 ## Flash
 
 Same as an official update: copy `build/fwdc220b.bin` to the root of a freshly formatted SD card,
-fully charged battery, hold MENU while switching on, follow the prompts. To go back, flash Ricoh's
-original `fwdc220b.bin` the same way.
+fully charged battery, hold MENU while switching on, follow the prompts. That's all: after the update the mod is
+installed and running.
+
+**Going back to stock (only if you want to remove the mod):** flash Ricoh's original `fwdc220b.bin` from
+`k3_v143.zip` the same way. This is not part of installing the mod.
 
 To check what is really in the camera afterwards, connect it in USB mode MSC and run
 `python tools\k3usb.py compare --fw build\fwdc220b.bin` (Windows, read only; see [docs/usb.md](docs/usb.md)).
@@ -90,6 +98,9 @@ python tests/test_facesel.py
 python tests/test_focusloop.py
 python tests/test_lvfocal_loop.py
 python tests/test_ettr.py
+python tests/test_peakblink.py
+python tests/test_amode.py
+python tests/test_amode_hooks.py
 python tests/test_web_builder.py      # also needs node
 python -m pytest tests/test_k3usb.py  # USB tool vs a model of the camera; no camera needed
 ```
@@ -105,6 +116,7 @@ research/       porting tools: K-3 II -> K-3 address matching, side-by-side disa
 docs/           feature details, porting notes
 docs/builder/   browser builder (GitHub Pages); patch data from tools/export_web.py
 tools/          export_web.py: refreshes the browser builder's patch data
+                amode/: C source of the amode code, build_blob.py rebuilds k3mod/amode_blob.py (clang)
                 k3usb.py: read camera memory over USB (docs/usb.md)
 ```
 

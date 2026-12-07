@@ -1,0 +1,10 @@
+# Example lens list for the amode feature: name, max aperture, type (S, M or A). Lines starting with # are ignored.
+# The name must contain the focal length ("50mm", "28-85mm" or "50 f/1.7").
+# S = auto aperture without contacts (K, M ...), M = manual stop-down (M42 ...), A = lens with contacts.
+SMC Pentax-M 50mm f/1.7, 1.7, S
+SMC Pentax 135mm f/3.5, 3.5, S
+Tokina RMC 28-85mm f/3.5-4.5, 3.5, S
+Super-Takumar 55mm f/1.8, 1.8, M
+Helios 44-2 58mm f/2, 2, M
+Pentax-A 50mm f/1.7, 1.7, A
+Sigma 10-20mm f/4-5.6, 4, A

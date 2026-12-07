@@ -18,6 +18,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import build as B                                                       # noqa: E402
+from k3mod import amode                                                 # noqa: E402
 from k3mod.firmware import BASE, Image, K3_143_SHA256, decrypt, read_official   # noqa: E402
 
 PAGE = os.path.join(ROOT, 'docs', 'builder', 'index.html')
@@ -57,13 +58,21 @@ def main():
     for k, desc in B.FEATURES.items():
         f = {'id': k, 'desc': desc}
         if k == 'lvfocal':
-            f['variants'] = {f'{"z" if z else "m"}{"l" if l else ""}': record(dec, lambda img, z=z, l=l: B.p_lvfocal(img, z, l))
-                             for z in (True, False) for l in (False, True)}
+            f['variants'] = {f'{"z" if z else "m"}{"l" if l else ""}{"a" if am else ""}':
+                             record(dec, lambda img, z=z, l=l, am=am: B.p_lvfocal(img, z, l, am))
+                             for z in (True, False) for l in (False, True) for am in (False, True)}
+        elif k == 'amode':
+            # recorded with an empty lens list; the page writes its own table (builder.js, same format) in place of
+            # the op at PROF, after checking that the area is free
+            f['ops'] = record(dec, B.p_amode)
+            t = [i for i, op in enumerate(f['ops']) if op['a'] == amode.PROF]
+            assert len(t) == 1 and f['ops'][t[0]]['new'] == '00000000'
+            f['table'] = {'op': t[0], 'max': amode.PROF + 4 + amode.ENTRY * amode.MAXN - amode.PROF}
         else:
             f['ops'] = record(dec, getattr(B, 'p_' + k))
         feats.append(f)
     man = {'fw_sha256': K3_143_SHA256, 'marker': record(dec, B.p_marker), 'features': feats,
-           'order': list(B.FEATURES), 'needs': {'focusloop': ['lvfocal']}}
+           'order': list(B.FEATURES), 'needs': {'focusloop': ['lvfocal'], 'amode': ['lvfocal']}}
     js = json.dumps(man, separators=(',', ':'))
     page = open(a.out, encoding='utf-8').read()
     s, e = '/*MANIFEST*/', '/*END*/'

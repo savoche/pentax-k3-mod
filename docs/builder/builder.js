@@ -82,6 +82,86 @@
     for (var i = 0; i < out.length; i++) out[i] = parseInt(h.substr(i * 2, 2), 16);
     return out;
   }
+  // ---- amode lens list: same parser and table format as k3mod/amode.py (tests/test_web_builder.py compares them) ----
+  var FOCAL = [8, 10, 12, 15, 18, 20, 24, 28, 30, 35, 40, 45, 50, 55, 65, 70, 75, 85, 100, 120, 135, 150, 180, 200, 250,
+    300, 350, 400, 450, 500, 550, 600, 700, 800, 1000, 1200, 1600, 2000];
+  var KIND = { S: 0, M: 1, A: 2 }, NAME_N = 32, ENTRY = 40, MAXN = 102, WS = ' \t\x0b\x0c\xa0﻿';
+  function strip(s) {
+    var i = 0, j = s.length;
+    while (i < j && WS.indexOf(s[i]) >= 0) i++;
+    while (j > i && WS.indexOf(s[j - 1]) >= 0) j--;
+    return s.slice(i, j);
+  }
+  function nearest(mm) {
+    var best = 0;
+    for (var i = 1; i < FOCAL.length; i++) if (Math.abs(FOCAL[i] - mm) < Math.abs(FOCAL[best] - mm)) best = i;
+    return best;
+  }
+  function focalOf(name) {
+    var m = /([0-9]+)(?:[ \t]*-[ \t]*([0-9]+))?[ \t]*mm/i.exec(name) || /([0-9]+)(?:[ \t]*-[ \t]*([0-9]+))?[ \t]+f\//i.exec(name);
+    if (!m) return null;
+    var lo = parseInt(m[1], 10), hi = m[2] ? parseInt(m[2], 10) : lo;
+    return (1 <= lo && lo <= hi && hi <= 2000) ? [lo, hi] : null;
+  }
+  function tenths(s) {
+    var m = /^([0-9]+)(?:[.,]([0-9]+))?$/.exec(s);
+    if (!m) return null;
+    var f = m[2] || '';
+    return parseInt(m[1], 10) * 10 + (f ? +f[0] : 0) + (f.length > 1 && f[1] >= '5' ? 1 : 0);
+  }
+  function zoomSteps(lo, hi) {
+    var r = hi / lo, n = r <= 2 ? 3 : r <= 3 ? 4 : r <= 6 ? 5 : 6, out = [];
+    for (var i = 0; i < n; i++) {
+      var v = FOCAL[nearest(lo * Math.pow(r, i / (n - 1)))];
+      if (out.indexOf(v) < 0) out.push(v);
+    }
+    return out;
+  }
+  function rsplit3(line) {                              // Python line.rsplit(',', 2)
+    var b = line.lastIndexOf(',');
+    if (b < 0) return [line];
+    var a = b > 0 ? line.lastIndexOf(',', b - 1) : -1;
+    if (a < 0) return [line.slice(0, b), line.slice(b + 1)];
+    return [line.slice(0, a), line.slice(a + 1, b), line.slice(b + 1)];
+  }
+  // text -> {entries: [[name, mm, mmHi, f10, kind]], warnings: [...]}
+  function parseLenses(text) {
+    var entries = [], warn = [], lines = (text || '').split(/\r\n|\r|\n/);
+    for (var ln = 1; ln <= lines.length; ln++) {
+      var line = strip(lines[ln - 1]);
+      if (!line || line[0] === '#' || line[0] === ';') continue;
+      var parts = rsplit3(line).map(strip);
+      if (parts.length !== 3 || !KIND.hasOwnProperty(parts[2].toUpperCase())) {
+        warn.push('line ' + ln + ': expected "name, max aperture, A|S|M": ' + line); continue;
+      }
+      var name = parts[0], kind = KIND[parts[2].toUpperCase()], f10 = tenths(parts[1]);
+      if (f10 === null || !(7 <= f10 && f10 <= 255)) {
+        warn.push('line ' + ln + ': max aperture "' + parts[1] + '" is not a number between 0.7 and 25'); continue;
+      }
+      var fr = focalOf(name);
+      if (!fr) { warn.push('line ' + ln + ': no focal length in the name (write e.g. "50mm" or "50 f/1.7"): ' + name); continue; }
+      var nm = Array.from(name).map(function (c) { var o = c.codePointAt(0); return o >= 0x20 && o <= 0x7e ? c : '_'; })
+        .slice(0, NAME_N - 1).join('');
+      if (kind !== 2 && fr[1] > fr[0]) zoomSteps(fr[0], fr[1]).forEach(function (v) { entries.push([nm, v, v, f10, kind]); });
+      else entries.push([nm, fr[0], fr[1], f10, kind]);
+    }
+    if (entries.length > MAXN) {
+      warn.push(entries.length + ' entries: only the first ' + MAXN + ' fit');
+      entries = entries.slice(0, MAXN);
+    }
+    return { entries: entries, warnings: warn };
+  }
+  function lensTable(entries) {
+    var b = new Uint8Array(4 + ENTRY * entries.length), dv = new DataView(b.buffer);
+    dv.setUint32(0, entries.length, true);
+    entries.forEach(function (e, i) {
+      var o = 4 + ENTRY * i;
+      for (var k = 0; k < e[0].length; k++) b[o + k] = e[0].charCodeAt(k);
+      dv.setUint16(o + 32, e[1], true); dv.setUint16(o + 34, e[2], true); b[o + 36] = e[3]; b[o + 37] = e[4];
+    });
+    return b;
+  }
+  function bytes2hex(b) { var s = ''; for (var i = 0; i < b.length; i++) s += ('0' + b[i].toString(16)).slice(-2); return s; }
   function applyOps(img, ops, label) {
     ops.forEach(function (op) {
       var o = op.a >= BASE ? op.a - BASE : op.a, nw = hex2bytes(op.new);
@@ -97,7 +177,7 @@
     });
   }
 
-  // selection: {features: ['iso50', ...], zoom: true}. progress(msg) optional.
+  // selection: {features: ['iso50', ...], zoom: true, lenses: 'text'}. progress(msg) optional.
   async function buildImage(fileBytes, manifest, selection, progress) {
     progress = progress || function () {};
     progress('Reading the file');
@@ -119,7 +199,16 @@
       if (sel.indexOf(id) < 0) return;
       var f = manifest.features.filter(function (x) { return x.id === id; })[0];
       var ops = f.ops;
-      if (f.variants) ops = f.variants[(selection.zoom === false ? 'm' : 'z') + (sel.indexOf('focusloop') >= 0 ? 'l' : '')];
+      if (f.variants) ops = f.variants[(selection.zoom === false ? 'm' : 'z') + (sel.indexOf('focusloop') >= 0 ? 'l' : '') +
+                                       (sel.indexOf('amode') >= 0 ? 'a' : '')];
+      if (f.table) {                                     // amode: the lens table in place of the empty one
+        var p = parseLenses(selection.lenses || '');
+        if (p.warnings.length) throw new Error('Lens list: ' + p.warnings.join('; '));
+        var t = lensTable(p.entries);
+        if (t.length > f.table.max) throw new Error('lens table too large');
+        ops = ops.slice();
+        ops[f.table.op] = { a: ops[f.table.op].a, free: t.length, new: bytes2hex(t) };
+      }
       applyOps(img, ops, id);
     });
     var dv = new DataView(img.buffer, img.byteOffset, img.byteLength);
@@ -133,6 +222,6 @@
     for (var i = 0; i < back.length; i += 1) if (back[i] !== img[i]) throw new Error('round trip failed');
     return { bytes: out, sha256: sha256(out) };
   }
-  root.K3Builder = { buildImage: buildImage, sha256: sha256 };
+  root.K3Builder = { buildImage: buildImage, sha256: sha256, parseLenses: parseLenses, lensTable: lensTable };
   if (typeof module !== 'undefined') module.exports = root.K3Builder;
 })(typeof window !== 'undefined' ? window : globalThis);

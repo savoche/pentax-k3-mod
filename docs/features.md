@@ -181,3 +181,72 @@ edge-enhancement set, so edges are sharpened in the luminance; there is no colou
 - Division by 250 is a reciprocal multiply ((t * 0x10624DD3) >> 36), exact for every 32-bit t.
 - Body test (test 22): blinks as intended; the spacing is not always perfectly even (it switches when the firmware re-applies the LV parameters), which is fine.
 - Tests: `tests/test_peakblink.py` (needs K3_FW) runs the hooked getter on the real image in unicorn.
+
+## amode: lens list for manual lenses ("A mode")
+
+For lenses the camera knows nothing about. Code: `tools/amode/amode.c` (C, compiled with clang into
+`k3mod/amode_blob.py`, 7868 bytes at 0x02B18000), table and hooks in `k3mod/amode.py`. Needs `lvfocal` (the lens
+name is shown in its Live View text). The mechanisms and hook sites follow the K-3 II mod (mod_mlens, mod_mlav,
+mod_lens), mapped to 1.43 and verified side by side; the code is our own.
+
+**Lens list.** One lens per line, `name, max aperture, type`; lines starting with `#` or `;` are ignored. Example:
+
+```
+SMC Pentax-M 50mm f/1.7, 1.7, S
+Super-Takumar 55mm f/1.8, 1.8, M
+Tokina RMC 28-85mm, 3.5, S
+Pentax-A 20mm f/2.8, 2.8, A
+Sigma 10-20mm f/4-5.6, 4, A
+```
+
+| Type | For | What changes |
+|---|---|---|
+| `S` | auto aperture without contacts (K, M, Tokina, Porst ...) | rear dial sets the aperture; F-number in Live View, status screen, EXIF and MakerNote; Av exposure corrected for the difference to wide open; multi-segment metering selectable |
+| `M` | manual stop-down (M42, preset, Lensbaby ...) | rear dial sets the F-number that is shown and written to EXIF; exposure is metered stopped down as usual |
+| `A` | lenses with contacts: Pentax-A (no lens data), or a lens the camera only identifies generically | only the name goes into EXIF LensModel; nothing else is touched |
+
+- The focal length comes from the name: `50mm`, `28-85mm`, or the number before ` f/` (`Pentax 24 f/2.8`).
+  S and M zooms become 3–6 entries, one per focal step (by zoom ratio, on the SR focal list); A zooms stay one entry.
+- The aperture is a decimal with `.` or `,` (rounded to 1/10). Names are cut to 31 ASCII characters (other characters
+  become `_`), at most 102 entries. The builder refuses a list with a malformed line and says which line.
+- `python build.py --fw k3_v143.zip --lenses "my lenses.txt"`; on the builder page, paste the list into the box
+  (or load a text file). The browser parser is a port of `amode.parse` and is compared with it in
+  `tests/test_web_builder.py`.
+
+**Use.** Hold **AE-L and turn the front dial** (any exposure mode) to step through the entries that fit the mounted
+lens: S/M entries with a lens without contacts (or the aperture ring off A), A entries with a lens on A. The name
+shows in Live View for 3 s, also for 3 s whenever Live View starts. "None" is part of the cycle. Picking an entry for
+a lens without lens data also sets the Shake Reduction focal length, so a lens never needs two steps. A profile
+counts only while its focal length matches the SR focal length; changing the SR focal length in the menu therefore
+switches the profile off. The choice and the aperture are kept in two global settings that the firmware doesn't use
+and the menu reset doesn't touch (0x27E profile, 0x27F aperture), so they survive power-off.
+
+**Lenses with lens data.** Pentax F/FA/DA lenses can't be renamed: the camera's own name stays. A name can only be
+given to lenses whose ID is one of the generic third-party IDs in ExifTool's Pentax table (e.g. "Sigma or Tamron
+Lens (3 44)"); the list of 70 IDs is built into `k3mod/amode.py` (`THIRD_PARTY`, as a bitset at 0x02B1B000). For
+those, 0x27F stores the lens's ID and the name is used only while that same lens is mounted.
+
+**Hooks** (20, `amode.HOOKS`):
+
+| Site | Purpose |
+|---|---|
+| 0x0252BB78, 0x0252BB90 | rear dial in Av / M: aperture step for S/M profiles |
+| 0x0252BCB4 | front dial: AE-L held → step the profile, otherwise original path |
+| 0x026E7B0C | aperture getter used by the displays |
+| 0x0231354C, 0x0236B364 | `F--` in Live View and on the status screen → profile F-number |
+| 0x0250D3D8, 0x026E6D10, 0x026E6BC4, 0x026E6E1C | multi-segment metering selectable with a profile |
+| 0x0281A53C, 0x025BF3D8, 0x025BF438 | EXIF FNumber / MaxAperture / FocalLength, MakerNote FNumber and FocalLength |
+| 0x024FC7F0, 0x024E5C7C, 0x02624EA0, 0x02626BCC | Av exposure correction for S (wide-open metering, stopped-down shot) |
+| 0x027B7D9C, 0x027D7C28, 0x027DC4E0 | EXIF tag lists: LensModel (0xA434) added with the profile name |
+
+- **RAM:** AE grid slots 1430–1438 (time of the last Live View text call, name timer, exposure latches). Slot 1439
+  is used by `ettr`.
+- **Exposure compensation in Av with an S profile** behaves like in the other modes (body-tested).
+- **Not possible:** the F-number in the viewfinder and on the top LCD (drawn by a separate controller).
+- **Body tests** 25–33 (2026-11/12): dials, display, EXIF (FNumber, FocalLength, LensModel), Av exposure, stored
+  profile across power cycles, Sigma 10-20 (ID 3 44) named, Pentax F lens refused. The optical preview stops down in M
+  mode but not in Av.
+- **Tests:** `tests/test_amode.py` (8807 checks: the C functions against Python models: profile choice, dials,
+  F-number tables, exposure, EXIF) and `tests/test_amode_hooks.py` (442 checks: every hook site in the real image,
+  through the cave and back). Both need K3_FW. `python tools/amode/build_blob.py --check` rebuilds the blob and
+  compares it with the checked-in one.

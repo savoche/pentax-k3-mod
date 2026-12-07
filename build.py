@@ -4,6 +4,7 @@
     python build.py --fw k3_v143.zip                 # all features -> build/fwdc220b.bin
     python build.py --fw fwdc220b.bin --only iso50,shotcount
     python build.py --fw k3_v143.zip --skip facesel --no-zoom
+    python build.py --fw k3_v143.zip --lenses "Lens profiles.txt"   # amode with your lens list
 
 The output must not be redistributed: it contains Ricoh's firmware.
 """
@@ -12,7 +13,7 @@ import os
 
 import capstone
 
-from k3mod import ettr, facesel, focusloop, loupe, lvfocal, menuframe, peakblink, shotcount
+from k3mod import amode, ettr, facesel, focusloop, loupe, lvfocal, menuframe, peakblink, shotcount
 from k3mod.firmware import FW_NAME, Image, decrypt, read_official, sha256
 
 FEATURES = {
@@ -25,6 +26,7 @@ FEATURES = {
     'ettr':      'ETTR in Live View with centre-weighted metering: brightest 2 % about 0.4 EV under RAW clipping (use ISO 80 or higher)',
     'menuframe': 'orange side bars on the menu background, so you can see modified firmware is running',
     'peakblink': 'focus peaking blinks in Live View (250 ms on / 250 ms off) instead of staying on',
+    'amode':     'manual lenses: rear-dial aperture, Av exposure for K/M lenses, lens list (AE-L + front dial), lens names in EXIF (needs lvfocal)',
 }
 
 
@@ -63,9 +65,9 @@ def p_loupe(img):
         img.put(a, old, new)
 
 
-def p_lvfocal(img, zoom=True, loop=False):
+def p_lvfocal(img, zoom=True, loop=False, am=False):
     img.assert_free(lvfocal.STUB, 0xe00)
-    code, hook, orig = lvfocal.build(zoom, focusloop if loop else None)
+    code, hook, orig = lvfocal.build(zoom, focusloop if loop else None, texts=[amode.TEXT] if am else ())
     img.put_free(lvfocal.STUB, code)
     img.put(lvfocal.HOOK, orig, hook)
 
@@ -113,6 +115,10 @@ def p_peakblink(img):
         img.put(a, old, new)
 
 
+def p_amode(img, lenses=''):
+    amode.apply(img, lenses)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--fw', help='official k3_v143.zip or the fwdc220b.bin inside it')
@@ -120,6 +126,7 @@ def main():
     ap.add_argument('--only', help='comma-separated feature list (default: all)')
     ap.add_argument('--skip', help='comma-separated features to leave out')
     ap.add_argument('--no-zoom', action='store_true', help='lvfocal: manual lenses only, no zoom-lens display')
+    ap.add_argument('--lenses', help='amode: lens list file ("name, max aperture, A|S|M" per line)')
     ap.add_argument('--list', action='store_true', help='list features and exit')
     a = ap.parse_args()
     if a.list:
@@ -136,6 +143,16 @@ def main():
         ap.error(f'unknown feature(s): {", ".join(bad)} (see --list)')
     if 'focusloop' in feats and 'lvfocal' not in feats:
         ap.error('focusloop needs lvfocal (it runs from, and shows its status in, the Live View text)')
+    if 'amode' in feats and 'lvfocal' not in feats:
+        ap.error('amode needs lvfocal (the lens name is shown in the Live View text)')
+
+    lenses = ''
+    if a.lenses:
+        lenses = open(a.lenses, encoding='utf-8-sig', errors='replace').read()
+        entries, warn = amode.parse(lenses)
+        if warn:
+            ap.error('lens list: ' + '; '.join(warn))
+        print(f'lens list: {len(entries)} entries')
 
     img = Image(decrypt(read_official(a.fw)))
     p_marker(img)
@@ -143,7 +160,9 @@ def main():
         if f not in feats:
             continue
         if f == 'lvfocal':
-            p_lvfocal(img, zoom=not a.no_zoom, loop='focusloop' in feats)
+            p_lvfocal(img, zoom=not a.no_zoom, loop='focusloop' in feats, am='amode' in feats)
+        elif f == 'amode':
+            p_amode(img, lenses)
         else:
             globals()['p_' + f](img)
         print('  +', f)
